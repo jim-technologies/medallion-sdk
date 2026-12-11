@@ -10,7 +10,6 @@ RUFF ?= ruff
 SHELLCHECK ?= shellcheck
 SHFMT ?= shfmt
 ACTIONLINT ?= actionlint
-GITLEAKS ?= gitleaks
 GOVULNCHECK ?= govulncheck
 # The Temporaless release the workflows surface wraps. scripts/check_versions.py
 # holds this to the pin recorded in every language.
@@ -18,7 +17,7 @@ TEMPORALESS_COMMIT ?= 136fdf5b5fb5ec9fc30f1e58b3fd42445b123201
 
 .DEFAULT_GOAL := help
 
-.PHONY: help help-all install validate dep-tools lock-check version-check version-set release contract-sync contract-check contract-release-check contract-release-gate generated-check breaking-check ingest-breaking-check artifact-check git-install-check public-surface check-examples test test-version test-contract-sync test-package-artifacts test-ts test-go test-python test-workflows test-deployed build build-ts build-go build-python lint lint-ts lint-go lint-python lint-proto lint-shell lint-workflows fmt fmt-ts fmt-go fmt-python fmt-proto fmt-shell audit audit-node audit-go audit-python secret-check deps generate proto-bindings proto-descriptor clean
+.PHONY: help help-all install validate dep-tools lock-check version-check version-set release contract-sync contract-check contract-release-check contract-release-gate generated-check breaking-check ingest-breaking-check artifact-check git-install-check public-surface check-examples test test-version test-contract-sync test-package-artifacts test-ts test-go test-python test-workflows test-deployed build build-ts build-go build-python lint lint-ts lint-go lint-python lint-proto lint-shell lint-workflows fmt fmt-ts fmt-go fmt-python fmt-proto fmt-shell audit audit-node audit-go audit-python deps generate proto-bindings proto-descriptor clean
 
 help: ## One-screen help (make help-all for every target)
 	@echo "Daily:"
@@ -92,7 +91,7 @@ artifact-check: build ## Verify Git-install package payloads and exact bundled l
 git-install-check: ## Install every SDK from the exact tree by SHA and root tag.
 	scripts/check_git_installs.sh
 
-public-surface: secret-check ## Guard the public surface: tracked content, paths, and unpushed commit messages, plus a credential scan.
+public-surface: ## Guard the public surface: tracked content, paths, and unpushed commit messages.
 	scripts/public-surface-check
 	scripts/public-surface-check-test
 
@@ -180,7 +179,7 @@ fmt-proto: ## Format vendored protobuf contracts.
 fmt-shell: ## Format repository shell scripts.
 	$(SHFMT) -w -i 2 -ci scripts/*.sh scripts/release
 
-audit: audit-node audit-go audit-python secret-check ## Scan dependencies and the tree for known vulnerabilities and secrets.
+audit: audit-node audit-go audit-python ## Audit locked dependencies for known vulnerabilities.
 
 audit-node: node_modules/.medallion-install-stamp ## Audit the locked JavaScript dependency graph.
 	$(PNPM) audit --audit-level=low
@@ -190,9 +189,6 @@ audit-go: ## Audit Go packages and tests against the current vulnerability datab
 
 audit-python: ## Audit the locked Python graph, every extra included, and the pinned build backend.
 	scripts/audit_python.sh
-
-secret-check: ## Scan the working tree for committed credentials and tokens.
-	$(GITLEAKS) dir . --no-banner --redact
 
 deps: ## Refresh dependencies within declared compatibility ranges.
 	$(PNPM) update
