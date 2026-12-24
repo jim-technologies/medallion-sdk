@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from .client import MedallionClient
 
 DEFAULT_TRACK_NAMESPACE = "io.jimtech.medallion"
-DEFAULT_TRACK_SOURCE = "urn:medallion:sdk:track"
+DEFAULT_TRACK_SOURCE = "urn:jimtech:medallion-sdk"
 
 _NAMESPACE_PATTERN = re.compile(
     r"^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*$",

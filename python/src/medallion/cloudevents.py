@@ -423,7 +423,14 @@ def _validate_cloudevent_internal(
         )
         raw_dataschema = raw.get("dataschema")
         raw_traceparent = raw.get("traceparent")
-        raw_data = raw.get("data")
+        if "data" in raw:
+            raw_data = raw["data"]
+            if not isinstance(raw_data, Mapping):
+                raise _invalid_cloudevent(
+                    "cloudevent.data must be a JSON object mapping."
+                )
+        else:
+            raw_data = None
         explicit_extensions = raw.get("extensions")
         extra_extensions: dict[str, Any] = {}
         if explicit_extensions is not None:
@@ -563,6 +570,7 @@ def _validate_uri_attribute(value: object, path: str, max_bytes: int) -> str:
         )
     try:
         parsed = urlsplit(value)
+        _ = parsed.port
     except ValueError:
         raise _invalid_cloudevent(f"{path} must be a valid URI or URN.") from None
     if parsed.username is not None or parsed.password is not None:
@@ -683,15 +691,15 @@ def _validate_extensions(
             raise _invalid_cloudevent(
                 f"cloudevent.extensions.{key} collides with a standard CloudEvents attribute."
             )
+        if _is_sensitive_key(key) and mode != "redact":
+            raise _secret_detected_error(f"cloudevent.extensions.{key}")
         if _CLOUDEVENT_EXTENSION_PATTERN.fullmatch(key) is None:
             raise _invalid_cloudevent(
                 f"cloudevent.extensions.{key} must match CNCF extension naming ^[a-z0-9]{{1,20}}$."
             )
         if _is_sensitive_key(key):
-            if mode == "redact":
-                validated[key] = _REDACTED_VALUE
-                continue
-            raise _secret_detected_error(f"cloudevent.extensions.{key}")
+            validated[key] = _REDACTED_VALUE
+            continue
         if isinstance(value, str):
             if _has_ascii_control(value):
                 raise _invalid_cloudevent(
@@ -735,14 +743,14 @@ def _sanitize_json_value(
             raise _secret_detected_error(path)
         return value
     if isinstance(value, Mapping):
+        identity = id(value)
+        if identity in ancestors:
+            raise _invalid_cloudevent("cloudevent.data must not contain cycles.")
         if depth > MAX_CLOUDEVENT_DATA_DEPTH:
             raise MedallionError(
                 f"cloudevent.data exceeds the maximum nesting depth of {MAX_CLOUDEVENT_DATA_DEPTH}.",
                 code="MEDALLION_CLOUDEVENT_DEPTH_EXCEEDED",
             )
-        identity = id(value)
-        if identity in ancestors:
-            raise _invalid_cloudevent("cloudevent.data must not contain cycles.")
         ancestors.add(identity)
         try:
             output: dict[str, Any] = {}
@@ -767,14 +775,14 @@ def _sanitize_json_value(
         finally:
             ancestors.discard(identity)
     if isinstance(value, list | tuple):
+        identity = id(value)
+        if identity in ancestors:
+            raise _invalid_cloudevent("cloudevent.data must not contain cycles.")
         if depth > MAX_CLOUDEVENT_DATA_DEPTH:
             raise MedallionError(
                 f"cloudevent.data exceeds the maximum nesting depth of {MAX_CLOUDEVENT_DATA_DEPTH}.",
                 code="MEDALLION_CLOUDEVENT_DEPTH_EXCEEDED",
             )
-        identity = id(value)
-        if identity in ancestors:
-            raise _invalid_cloudevent("cloudevent.data must not contain cycles.")
         ancestors.add(identity)
         try:
             items: list[Any] = []

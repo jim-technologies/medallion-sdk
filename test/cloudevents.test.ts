@@ -441,4 +441,81 @@ describe("CloudEventsPublisher", () => {
       expect.objectContaining({ code: "MEDALLION_INVALID_CLOUDEVENT" }),
     );
   });
+
+  it("rejects data_base64, explicit null data, unknown unsafe top-level keys, and unparseable URIs", () => {
+    expect(() =>
+      validateCloudEvent({
+        source: "urn:acme:erp-odoo",
+        type: "com.acme.odoo.invoice_paid.v1",
+        data_base64: "AQID",
+      } as never),
+    ).toThrowError(
+      expect.objectContaining({ code: "MEDALLION_INVALID_CLOUDEVENT" }),
+    );
+
+    expect(() =>
+      validateCloudEvent({
+        source: "urn:acme:erp-odoo",
+        type: "com.acme.odoo.invoice_paid.v1",
+        data: null,
+      } as never),
+    ).toThrowError(
+      expect.objectContaining({ code: "MEDALLION_INVALID_CLOUDEVENT" }),
+    );
+
+    expect(() =>
+      validateCloudEvent({
+        source: "urn:acme:erp-odoo",
+        type: "com.acme.odoo.invoice_paid.v1",
+        bad_ext: "value",
+      } as never),
+    ).toThrowError(
+      expect.objectContaining({ code: "MEDALLION_INVALID_CLOUDEVENT" }),
+    );
+
+    expect(() =>
+      validateCloudEvent({
+        source: "urn:acme:erp-odoo",
+        type: "com.acme.odoo.invoice_paid.v1",
+        api_key: "placeholder-key",
+      } as never),
+    ).toThrowError(
+      expect.objectContaining({ code: "MEDALLION_SECRET_DETECTED" }),
+    );
+
+    const withTopLevelExt = validateCloudEvent({
+      source: "urn:acme:erp-odoo",
+      type: "com.acme.odoo.invoice_paid.v1",
+      partitionkey: "shard-b",
+    } as never);
+    expect(withTopLevelExt.extensions).toEqual({ partitionkey: "shard-b" });
+
+    expect(() =>
+      validateCloudEvent({
+        source: "https://[::1:bad",
+        type: "com.acme.odoo.invoice_paid.v1",
+      }),
+    ).toThrowError(
+      expect.objectContaining({ code: "MEDALLION_INVALID_CLOUDEVENT" }),
+    );
+
+    expect(() =>
+      validateCloudEvent({
+        source: "urn:acme:erp-odoo",
+        type: "com.acme.odoo.invoice_paid.v1",
+        dataschema: "https://[::1:bad",
+      }),
+    ).toThrowError(
+      expect.objectContaining({ code: "MEDALLION_INVALID_CLOUDEVENT" }),
+    );
+
+    expect(() =>
+      validateCloudEvent({
+        source: ["https://user", ":", "placeholder@api.acme.com"].join(""),
+        type: "com.acme.odoo.invoice_paid.v1",
+      }),
+    ).toThrowError(
+      expect.objectContaining({ code: "MEDALLION_SECRET_DETECTED" }),
+    );
+  });
 });

@@ -17,7 +17,7 @@ import (
 
 const (
 	DefaultTrackNamespace    = "io.jimtech.medallion"
-	DefaultTrackSource       = "urn:medallion:sdk:track"
+	DefaultTrackSource       = "urn:jimtech:medallion-sdk"
 	defaultCompatPollDelay   = 200 * time.Millisecond
 	maxCompatPollDelay       = 2 * time.Second
 	maxCompatQueryPolls      = 1000
@@ -94,7 +94,7 @@ func (a *BigQueryCompatAdapter) InsertAll(ctx context.Context, tableID string, r
 	if len(opts) > 0 {
 		insertOpts = opts[0]
 	}
-	if len(insertOpts.InsertIDs) > 0 && len(insertOpts.InsertIDs) != len(rows) {
+	if insertOpts.InsertIDs != nil && len(insertOpts.InsertIDs) != len(rows) {
 		return nil, &Error{
 			Code:    "MEDALLION_INVALID_ROW",
 			Message: "insertAll InsertIDs must align one-to-one with rows",
@@ -110,7 +110,7 @@ func (a *BigQueryCompatAdapter) InsertAll(ctx context.Context, tableID string, r
 				Message: fmt.Sprintf("insertAll rows[%d] must be a non-nil JSON object", index),
 			}
 		}
-		raw, marshalErr := json.Marshal(row)
+		raw, marshalErr := marshalCanonicalJSON(row)
 		if marshalErr != nil {
 			return nil, &Error{
 				Code:    "MEDALLION_INVALID_ROW",

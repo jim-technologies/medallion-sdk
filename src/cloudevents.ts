@@ -394,8 +394,20 @@ function validateCloudEventInternal(
   const now = options.now ?? (() => new Date());
 
   const record = input as unknown as Record<string, unknown>;
+  const extraExtensions: Record<string, unknown> = {};
+  let hasExtraExtensions = false;
   for (const key of Object.keys(record)) {
     assertNoScopeSpoofingAttribute(key, `cloudevent.${key}`);
+    if (key === "data_base64") {
+      throw new MedallionError(
+        "cloudevent.data_base64 is not supported; use JSON object data.",
+        { code: "MEDALLION_INVALID_CLOUDEVENT" },
+      );
+    }
+    if (!RESERVED_CLOUDEVENT_ATTRIBUTES.has(key) && key !== "extensions") {
+      extraExtensions[key] = record[key];
+      hasExtraExtensions = true;
+    }
   }
 
   const specversion = input.specversion ?? CLOUDEVENTS_SPEC_VERSION;
@@ -425,9 +437,30 @@ function validateCloudEventInternal(
           MAX_CLOUDEVENT_DATASCHEMA_BYTES,
         );
   const traceparent = validateOptionalTraceparent(input.traceparent);
-  const extensions = validateExtensions(input.extensions, secretHygiene);
+  let combinedExtensions: Record<string, unknown> | undefined;
+  if (input.extensions !== undefined) {
+    if (
+      input.extensions === null ||
+      typeof input.extensions !== "object" ||
+      Array.isArray(input.extensions)
+    ) {
+      throw new MedallionError(
+        "cloudevent.extensions must be a plain object.",
+        {
+          code: "MEDALLION_INVALID_CLOUDEVENT",
+        },
+      );
+    }
+    combinedExtensions = { ...input.extensions, ...extraExtensions };
+  } else if (hasExtraExtensions) {
+    combinedExtensions = extraExtensions;
+  }
+  const extensions = validateExtensions(
+    combinedExtensions as Record<string, CloudEventExtensionValue> | undefined,
+    secretHygiene,
+  );
 
-  const rawData = input.data ?? {};
+  const rawData = input.data === undefined ? {} : input.data;
   if (
     rawData === null ||
     typeof rawData !== "object" ||
@@ -510,7 +543,15 @@ function validateUriAttribute(
       { code: "MEDALLION_INVALID_CLOUDEVENT" },
     );
   }
-  if (uriHasUserinfo(value)) {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new MedallionError(`${path} must be a valid URI or URN.`, {
+      code: "MEDALLION_INVALID_CLOUDEVENT",
+    });
+  }
+  if (parsed.username.length > 0 || parsed.password.length > 0) {
     throw new MedallionError(`${path} must not embed credentials.`, {
       code: "MEDALLION_SECRET_DETECTED",
     });
@@ -655,6 +696,9 @@ function validateExtensions(
         { code: "MEDALLION_INVALID_CLOUDEVENT" },
       );
     }
+    if (isSensitiveKey(key) && mode !== "redact") {
+      throw secretDetectedError(`cloudevent.extensions.${key}`);
+    }
     if (!CLOUDEVENT_EXTENSION_PATTERN.test(key)) {
       throw new MedallionError(
         `cloudevent.extensions.${key} must match CNCF extension naming ${CLOUDEVENT_EXTENSION_PATTERN.source}.`,
@@ -662,11 +706,8 @@ function validateExtensions(
       );
     }
     if (isSensitiveKey(key)) {
-      if (mode === "redact") {
-        validated[key] = REDACTED_VALUE;
-        continue;
-      }
-      throw secretDetectedError(`cloudevent.extensions.${key}`);
+      validated[key] = REDACTED_VALUE;
+      continue;
     }
     if (typeof value === "string") {
       if (hasAsciiControl(value)) {
@@ -732,17 +773,17 @@ function sanitizeJsonValue(
     );
   }
 
-  if (depth > MAX_CLOUDEVENT_DATA_DEPTH) {
-    throw new MedallionError(
-      `cloudevent.data exceeds the maximum nesting depth of ${MAX_CLOUDEVENT_DATA_DEPTH}.`,
-      { code: "MEDALLION_CLOUDEVENT_DEPTH_EXCEEDED" },
-    );
-  }
   const object = value as object;
   if (ancestors.has(object)) {
     throw new MedallionError("cloudevent.data must not contain cycles.", {
       code: "MEDALLION_INVALID_CLOUDEVENT",
     });
+  }
+  if (depth > MAX_CLOUDEVENT_DATA_DEPTH) {
+    throw new MedallionError(
+      `cloudevent.data exceeds the maximum nesting depth of ${MAX_CLOUDEVENT_DATA_DEPTH}.`,
+      { code: "MEDALLION_CLOUDEVENT_DEPTH_EXCEEDED" },
+    );
   }
   ancestors.add(object);
   try {
@@ -883,13 +924,4 @@ function hasAsciiControl(value: string): boolean {
     if (code < 0x20 || code === 0x7f) return true;
   }
   return false;
-}
-
-function uriHasUserinfo(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.username.length > 0 || parsed.password.length > 0;
-  } catch {
-    return false;
-  }
 }

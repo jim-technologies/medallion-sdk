@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from medallion import (
+    DEFAULT_TRACK_SOURCE,
     BigQueryCompatAdapter,
     CloudEventsPublisher,
     MedallionClient,
@@ -129,6 +130,16 @@ class BigQueryCompatAdapterTests(unittest.TestCase):
             a = adapter.insert_all("orders", [{"b": 2, "a": 1}])
             b = adapter.insert_all("orders", [{"a": 1, "b": 2}])
             self.assertEqual(a.idempotency_key, b.idempotency_key)
+
+            html_row = adapter.insert_all("orders", [{"expr": "a < b & c > d"}])
+            self.assertEqual(
+                html_row.idempotency_key,
+                "bq-insertall:792d434c-f56f-55c1-bb6b-0ffddd45c7ee",
+            )
+
+            with self.assertRaises(MedallionError) as ctx_empty:
+                adapter.insert_all("orders", [{"a": 1}], insert_ids=[])
+            self.assertEqual(ctx_empty.exception.code, "MEDALLION_INVALID_ROW")
 
     def test_query_polls_and_paginates_get_query_results(self) -> None:
         calls = {"count": 0}
@@ -262,6 +273,15 @@ class TrackCompatAdapterTests(unittest.TestCase):
             self.assertEqual(
                 normalize_track_event_name("InvoicePaid v2!"), "invoice_paid_v2"
             )
+            self.assertEqual(DEFAULT_TRACK_SOURCE, "urn:jimtech:medallion-sdk")
+
+    def test_uses_canonical_default_track_source(self) -> None:
+        with MockCompatServer(lambda _p, _b: {"acceptedRows": "1"}) as server:
+            publisher = CloudEventsPublisher(_client(server))
+            tracker = TrackCompatAdapter(publisher)
+            tracker.identify(user_id="usr_default", message_id="msg_def_1")
+            row = server.requests[0]["body"]["rows"][0]["json"]
+            self.assertEqual(row["source"], "urn:jimtech:medallion-sdk")
 
 
 if __name__ == "__main__":

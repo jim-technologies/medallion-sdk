@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/url"
@@ -200,6 +201,10 @@ func ParseCloudEventJSON(raw []byte, opts ...CloudEventsOptions) (CloudEvent, er
 	var record map[string]any
 	if err := decoder.Decode(&record); err != nil || record == nil {
 		return CloudEvent{}, invalidCloudEvent("CloudEvent JSON must be a single JSON object")
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return CloudEvent{}, invalidCloudEvent("CloudEvent JSON must contain a single JSON object")
 	}
 	for key := range record {
 		if err := assertNoScopeSpoofingAttribute(key, "cloudevent."+key); err != nil {
@@ -616,11 +621,11 @@ func validateCloudEventInternal(event CloudEvent, mode SecretHygieneMode, now fu
 	if rawData == nil {
 		rawData = map[string]any{}
 	}
-	sanitized, err := sanitizeCloudEventMap(rawData, "data", 1, mode)
+	sanitized, err := sanitizeCloudEventMap(rawData, "data", 1, mode, newCycleTracker())
 	if err != nil {
 		return validatedCloudEvent{}, err
 	}
-	dataBytes, err := json.Marshal(sanitized)
+	dataBytes, err := marshalCanonicalJSON(sanitized)
 	if err != nil {
 		return validatedCloudEvent{}, invalidCloudEvent("cloudevent.data must be JSON serializable")
 	}
@@ -669,7 +674,7 @@ func marshalCloudEventEnvelope(event CloudEvent) ([]byte, error) {
 	for key, value := range event.Extensions {
 		envelope[key] = value
 	}
-	raw, err := json.Marshal(envelope)
+	raw, err := marshalCanonicalJSON(envelope)
 	if err != nil {
 		return nil, invalidCloudEvent("failed to serialize CloudEvent JSON")
 	}
@@ -688,15 +693,15 @@ func validateCloudEventExtensions(extensions map[string]any, mode SecretHygieneM
 		if _, reserved := reservedCloudEventAttributes[strings.ToLower(key)]; reserved {
 			return nil, invalidCloudEvent("cloudevent.extensions." + key + " collides with a standard CloudEvents attribute")
 		}
+		if isSensitiveKey(key) && mode != SecretHygieneRedact {
+			return nil, secretDetectedError("cloudevent.extensions." + key)
+		}
 		if !cloudEventExtensionPattern.MatchString(key) {
 			return nil, invalidCloudEvent("cloudevent.extensions." + key + " must match CNCF extension naming ^[a-z0-9]{1,20}$")
 		}
 		if isSensitiveKey(key) {
-			if mode == SecretHygieneRedact {
-				validated[key] = redactedSecretPlaceholder
-				continue
-			}
-			return nil, secretDetectedError("cloudevent.extensions." + key)
+			validated[key] = redactedSecretPlaceholder
+			continue
 		}
 		switch typed := value.(type) {
 		case string:
@@ -728,7 +733,34 @@ func validateCloudEventExtensions(extensions map[string]any, mode SecretHygieneM
 	return validated, nil
 }
 
-func sanitizeCloudEventMap(values map[string]any, path string, depth int, mode SecretHygieneMode) (map[string]any, error) {
+type sliceCycleKey struct {
+	ptr    uintptr
+	length int
+}
+
+type cycleTracker struct {
+	maps   map[uintptr]struct{}
+	slices map[sliceCycleKey]struct{}
+}
+
+func newCycleTracker() *cycleTracker {
+	return &cycleTracker{
+		maps:   make(map[uintptr]struct{}),
+		slices: make(map[sliceCycleKey]struct{}),
+	}
+}
+
+func sanitizeCloudEventMap(values map[string]any, path string, depth int, mode SecretHygieneMode, seen *cycleTracker) (map[string]any, error) {
+	if values != nil {
+		ptr := reflect.ValueOf(values).Pointer()
+		if ptr != 0 {
+			if _, cyclic := seen.maps[ptr]; cyclic {
+				return nil, invalidCloudEvent("cloudevent.data must not contain cycles")
+			}
+			seen.maps[ptr] = struct{}{}
+			defer delete(seen.maps, ptr)
+		}
+	}
 	if depth > MaxCloudEventDataDepth {
 		return nil, &Error{
 			Code:    "MEDALLION_CLOUDEVENT_DEPTH_EXCEEDED",
@@ -745,7 +777,7 @@ func sanitizeCloudEventMap(values map[string]any, path string, depth int, mode S
 			}
 			return nil, secretDetectedError(childPath)
 		}
-		sanitized, err := sanitizeCloudEventValue(value, childPath, depth, mode)
+		sanitized, err := sanitizeCloudEventValue(value, childPath, depth, mode, seen)
 		if err != nil {
 			return nil, err
 		}
@@ -754,7 +786,7 @@ func sanitizeCloudEventMap(values map[string]any, path string, depth int, mode S
 	return out, nil
 }
 
-func sanitizeCloudEventValue(value any, path string, parentDepth int, mode SecretHygieneMode) (any, error) {
+func sanitizeCloudEventValue(value any, path string, parentDepth int, mode SecretHygieneMode, seen *cycleTracker) (any, error) {
 	if value == nil {
 		return nil, nil
 	}
@@ -792,35 +824,65 @@ func sanitizeCloudEventValue(value any, path string, parentDepth int, mode Secre
 		}
 		return f, nil
 	case map[string]any:
-		return sanitizeCloudEventMap(typed, path, parentDepth+1, mode)
+		return sanitizeCloudEventMap(typed, path, parentDepth+1, mode, seen)
 	case []any:
-		return sanitizeCloudEventSlice(typed, path, parentDepth+1, mode)
+		return sanitizeCloudEventSlice(typed, path, parentDepth+1, mode, seen)
 	default:
 		rv := reflect.ValueOf(value)
 		switch rv.Kind() {
-		case reflect.Slice, reflect.Array:
+		case reflect.Slice:
+			if rv.Len() > 0 {
+				key := sliceCycleKey{ptr: rv.Pointer(), length: rv.Len()}
+				if _, cyclic := seen.slices[key]; cyclic {
+					return nil, invalidCloudEvent("cloudevent.data must not contain cycles")
+				}
+				seen.slices[key] = struct{}{}
+				defer delete(seen.slices, key)
+			}
 			items := make([]any, rv.Len())
 			for i := 0; i < rv.Len(); i++ {
 				items[i] = rv.Index(i).Interface()
 			}
-			return sanitizeCloudEventSlice(items, path, parentDepth+1, mode)
+			return sanitizeCloudEventSlice(items, path, parentDepth+1, mode, seen)
+		case reflect.Array:
+			items := make([]any, rv.Len())
+			for i := 0; i < rv.Len(); i++ {
+				items[i] = rv.Index(i).Interface()
+			}
+			return sanitizeCloudEventSlice(items, path, parentDepth+1, mode, seen)
 		case reflect.Map:
 			if rv.Type().Key().Kind() != reflect.String {
 				return nil, invalidCloudEvent(path + " map keys must be strings")
+			}
+			ptr := rv.Pointer()
+			if ptr != 0 {
+				if _, cyclic := seen.maps[ptr]; cyclic {
+					return nil, invalidCloudEvent("cloudevent.data must not contain cycles")
+				}
+				seen.maps[ptr] = struct{}{}
+				defer delete(seen.maps, ptr)
 			}
 			converted := make(map[string]any, rv.Len())
 			iter := rv.MapRange()
 			for iter.Next() {
 				converted[iter.Key().String()] = iter.Value().Interface()
 			}
-			return sanitizeCloudEventMap(converted, path, parentDepth+1, mode)
+			return sanitizeCloudEventMap(converted, path, parentDepth+1, mode, seen)
 		default:
 			return nil, invalidCloudEvent(path + " must contain only JSON-compatible values")
 		}
 	}
 }
 
-func sanitizeCloudEventSlice(items []any, path string, depth int, mode SecretHygieneMode) ([]any, error) {
+func sanitizeCloudEventSlice(items []any, path string, depth int, mode SecretHygieneMode, seen *cycleTracker) ([]any, error) {
+	if len(items) > 0 {
+		key := sliceCycleKey{ptr: reflect.ValueOf(items).Pointer(), length: len(items)}
+		if _, cyclic := seen.slices[key]; cyclic {
+			return nil, invalidCloudEvent("cloudevent.data must not contain cycles")
+		}
+		seen.slices[key] = struct{}{}
+		defer delete(seen.slices, key)
+	}
 	if depth > MaxCloudEventDataDepth {
 		return nil, &Error{
 			Code:    "MEDALLION_CLOUDEVENT_DEPTH_EXCEEDED",
@@ -829,13 +891,23 @@ func sanitizeCloudEventSlice(items []any, path string, depth int, mode SecretHyg
 	}
 	out := make([]any, len(items))
 	for index, item := range items {
-		sanitized, err := sanitizeCloudEventValue(item, fmt.Sprintf("%s[%d]", path, index), depth, mode)
+		sanitized, err := sanitizeCloudEventValue(item, fmt.Sprintf("%s[%d]", path, index), depth, mode, seen)
 		if err != nil {
 			return nil, err
 		}
 		out[index] = sanitized
 	}
 	return out, nil
+}
+
+func marshalCanonicalJSON(value any) ([]byte, error) {
+	var buf bytes.Buffer
+	encoder := json.NewEncoder(&buf)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 func assertNoScopeSpoofingAttribute(key, location string) error {
@@ -904,7 +976,11 @@ func validateURIAttribute(value, path string, maxBytes int) error {
 	if value == "" || hasASCIIControl(value) || len(value) > maxBytes || !cloudEventSourcePattern.MatchString(value) {
 		return invalidCloudEvent(fmt.Sprintf("%s must be a non-empty URI or URN of at most %d bytes", path, maxBytes))
 	}
-	if parsed, err := url.Parse(value); err == nil && parsed.User != nil {
+	parsed, err := url.Parse(value)
+	if err != nil {
+		return invalidCloudEvent(fmt.Sprintf("%s must be a valid URI or URN", path))
+	}
+	if parsed.User != nil {
 		return secretDetectedError(path)
 	}
 	return nil

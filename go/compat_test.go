@@ -60,6 +60,26 @@ func TestBigQueryCompatInsertAllAndDeterministicRetry(t *testing.T) {
 	if seenBody["table"] != "tables/orders" || seenBody["skipInvalidRows"] != true {
 		t.Fatalf("unexpected wire body: %#v", seenBody)
 	}
+
+	// HTML characters (<, >, &) must produce the exact cross-language idempotency key.
+	htmlRes, err := adapter.InsertAll(context.Background(), "orders", []map[string]any{
+		{"expr": "a < b & c > d"},
+	})
+	if err != nil {
+		t.Fatalf("insertAll html chars: %v", err)
+	}
+	const wantCrossLangKey = "bq-insertall:792d434c-f56f-55c1-bb6b-0ffddd45c7ee"
+	if htmlRes.IdempotencyKey != wantCrossLangKey {
+		t.Fatalf("html idempotency key = %q, want %q", htmlRes.IdempotencyKey, wantCrossLangKey)
+	}
+
+	// Non-nil empty InsertIDs slice must fail alignment validation.
+	_, err = adapter.InsertAll(context.Background(), "orders", []map[string]any{{"a": 1}}, BigQueryInsertAllOptions{
+		InsertIDs: []string{},
+	})
+	if sdkErr := asSDKError(t, err); sdkErr.Code != "MEDALLION_INVALID_ROW" {
+		t.Fatalf("empty InsertIDs: got %q, want MEDALLION_INVALID_ROW", sdkErr.Code)
+	}
 }
 
 func TestBigQueryCompatQueryPollsAndPaginates(t *testing.T) {
@@ -211,5 +231,23 @@ func TestTrackCompatAdapterDelegatesToCloudEventsWithGuardrails(t *testing.T) {
 	normalized, err := NormalizeTrackEventName("InvoicePaid v2!")
 	if err != nil || normalized != "invoice_paid_v2" {
 		t.Fatalf("unexpected normalized event: %q %v", normalized, err)
+	}
+	if DefaultTrackSource != "urn:jimtech:medallion-sdk" {
+		t.Fatalf("DefaultTrackSource = %q, want urn:jimtech:medallion-sdk", DefaultTrackSource)
+	}
+
+	defaultTracker, err := NewTrackCompatAdapter(publisher)
+	if err != nil {
+		t.Fatalf("default tracker: %v", err)
+	}
+	if _, err := defaultTracker.Identify(context.Background(), IdentifyEventInput{
+		UserID:    "usr_default",
+		MessageID: "msg_def_1",
+	}); err != nil {
+		t.Fatalf("default identify: %v", err)
+	}
+	defFields := captured[2]["rows"].([]any)[0].(map[string]any)["json"].(map[string]any)
+	if defFields["source"] != "urn:jimtech:medallion-sdk" {
+		t.Fatalf("default source = %v, want urn:jimtech:medallion-sdk", defFields["source"])
 	}
 }

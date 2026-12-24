@@ -420,6 +420,54 @@ class CloudEventsPublisherTests(unittest.TestCase):
             )
         self.assertEqual(ctx_size.exception.code, "MEDALLION_CLOUDEVENT_TOO_LARGE")
 
+    def test_rejects_explicit_null_data_on_mapping_but_allows_omitted_data(
+        self,
+    ) -> None:
+        # Omitted data on constructed CloudEvent and mapping stays valid.
+        constructed = validate_cloudevent(
+            CloudEvent(
+                source="urn:acme:erp-odoo",
+                type="com.acme.odoo.invoice_paid.v1",
+            )
+        )
+        self.assertEqual(constructed.data, {})
+        omitted = validate_cloudevent(
+            {
+                "source": "urn:acme:erp-odoo",
+                "type": "com.acme.odoo.invoice_paid.v1",
+            }
+        )
+        self.assertEqual(omitted.data, {})
+
+        # Explicit "data": null in parsed JSON mapping must be rejected.
+        parsed_null = json.loads(
+            '{"specversion":"1.0","source":"urn:acme:erp-odoo",'
+            '"type":"com.acme.odoo.invoice_paid.v1","data":null}'
+        )
+        with self.assertRaises(MedallionError) as ctx_null:
+            validate_cloudevent(parsed_null)
+        self.assertEqual(ctx_null.exception.code, "MEDALLION_INVALID_CLOUDEVENT")
+
+        # Top-level secret keys and invalid URIs fail closed.
+        with self.assertRaises(MedallionError) as ctx_secret:
+            validate_cloudevent(
+                {
+                    "source": "urn:acme:erp-odoo",
+                    "type": "com.acme.odoo.invoice_paid.v1",
+                    "api_key": "placeholder-key",
+                }
+            )
+        self.assertEqual(ctx_secret.exception.code, "MEDALLION_SECRET_DETECTED")
+
+        with self.assertRaises(MedallionError) as ctx_uri:
+            validate_cloudevent(
+                CloudEvent(
+                    source="https://api.acme.com:99999",
+                    type="com.acme.odoo.invoice_paid.v1",
+                )
+            )
+        self.assertEqual(ctx_uri.exception.code, "MEDALLION_INVALID_CLOUDEVENT")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   BigQueryCompatAdapter,
   CloudEventsPublisher,
+  DEFAULT_TRACK_SOURCE,
   MedallionClient,
   normalizeTrackEventName,
   TrackCompatAdapter,
@@ -102,6 +103,17 @@ describe("BigQueryCompatAdapter", () => {
     const b = await adapter.insertAll("orders", [{ a: 1, b: 2 }]);
 
     expect(a.idempotencyKey).toBe(b.idempotencyKey);
+
+    const htmlRow = await adapter.insertAll("orders", [
+      { expr: "a < b & c > d" },
+    ]);
+    expect(htmlRow.idempotencyKey).toBe(
+      "bq-insertall:792d434c-f56f-55c1-bb6b-0ffddd45c7ee",
+    );
+
+    await expect(
+      adapter.insertAll("orders", [{ a: 1 }], { insertIds: [] }),
+    ).rejects.toMatchObject({ code: "MEDALLION_INVALID_ROW" });
   });
 
   it("delegates query to RunQuery with transparent polling and pagination via GetQueryResults", async () => {
@@ -261,5 +273,24 @@ describe("TrackCompatAdapter", () => {
 
     expect(fetch).not.toHaveBeenCalled();
     expect(normalizeTrackEventName("InvoicePaid v2!")).toBe("invoice_paid_v2");
+    expect(DEFAULT_TRACK_SOURCE).toBe("urn:jimtech:medallion-sdk");
+  });
+
+  it("uses canonical urn:jimtech:medallion-sdk as default track source", async () => {
+    const fetch = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        jsonResponse({ acceptedRows: "1" }),
+    );
+    const publisher = new CloudEventsPublisher(newClient(fetch));
+    const tracker = new TrackCompatAdapter(publisher);
+
+    await tracker.identify({ userId: "usr_default", messageId: "msg_def_1" });
+
+    const row = (
+      requestBody(fetch.mock.calls[0]?.[1]).rows as Array<{
+        json: Record<string, unknown>;
+      }>
+    )[0]!;
+    expect(row.json.source).toBe("urn:jimtech:medallion-sdk");
   });
 });

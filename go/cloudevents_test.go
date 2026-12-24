@@ -384,3 +384,96 @@ func TestCloudEventsSizeAndDepthBounds(t *testing.T) {
 		t.Fatalf("oversized data: got %q", sdkErr.Code)
 	}
 }
+
+func TestCloudEventsStrictJSONURIsAndCycles(t *testing.T) {
+	// ParseCloudEventJSON must reject trailing JSON tokens.
+	_, err := ParseCloudEventJSON([]byte(`{"specversion":"1.0","source":"urn:acme:erp-odoo","type":"com.acme.odoo.invoice_paid.v1"} {"extra":1}`))
+	if sdkErr := asSDKError(t, err); sdkErr.Code != "MEDALLION_INVALID_CLOUDEVENT" {
+		t.Fatalf("trailing JSON object: got %q", sdkErr.Code)
+	}
+	_, err = ParseCloudEventJSON([]byte(`{"specversion":"1.0","source":"urn:acme:erp-odoo","type":"com.acme.odoo.invoice_paid.v1"} trailing`))
+	if sdkErr := asSDKError(t, err); sdkErr.Code != "MEDALLION_INVALID_CLOUDEVENT" {
+		t.Fatalf("trailing garbage: got %q", sdkErr.Code)
+	}
+
+	// ParseCloudEventJSON must reject explicit null data and top-level secret keys.
+	_, err = ParseCloudEventJSON([]byte(`{"specversion":"1.0","source":"urn:acme:erp-odoo","type":"com.acme.odoo.invoice_paid.v1","data":null}`))
+	if sdkErr := asSDKError(t, err); sdkErr.Code != "MEDALLION_INVALID_CLOUDEVENT" {
+		t.Fatalf("null data: got %q", sdkErr.Code)
+	}
+	_, err = ParseCloudEventJSON([]byte(`{"specversion":"1.0","source":"urn:acme:erp-odoo","type":"com.acme.odoo.invoice_paid.v1","api_key":"placeholder"}`))
+	if sdkErr := asSDKError(t, err); sdkErr.Code != "MEDALLION_SECRET_DETECTED" {
+		t.Fatalf("top-level secret key: got %q", sdkErr.Code)
+	}
+
+	// Fail closed on unparseable URIs and embedded credentials.
+	_, err = ValidateCloudEvent(CloudEvent{
+		Source: "https://api.acme.com/%zz",
+		Type:   "com.acme.odoo.invoice_paid.v1",
+	})
+	if sdkErr := asSDKError(t, err); sdkErr.Code != "MEDALLION_INVALID_CLOUDEVENT" {
+		t.Fatalf("unparseable source URI: got %q", sdkErr.Code)
+	}
+	_, err = ValidateCloudEvent(CloudEvent{
+		Source:     "urn:acme:erp-odoo",
+		Type:       "com.acme.odoo.invoice_paid.v1",
+		DataSchema: "https://[::1:bad",
+	})
+	if sdkErr := asSDKError(t, err); sdkErr.Code != "MEDALLION_INVALID_CLOUDEVENT" {
+		t.Fatalf("unparseable dataschema URI: got %q", sdkErr.Code)
+	}
+	_, err = ValidateCloudEvent(CloudEvent{
+		Source: strings.Join([]string{"https://user", ":", "placeholder@api.acme.com"}, ""),
+		Type:   "com.acme.odoo.invoice_paid.v1",
+	})
+	if sdkErr := asSDKError(t, err); sdkErr.Code != "MEDALLION_SECRET_DETECTED" {
+		t.Fatalf("userinfo in source URI: got %q", sdkErr.Code)
+	}
+
+	// Cyclic maps and slices fail with MEDALLION_INVALID_CLOUDEVENT, while DAG reuse passes.
+	cyclicMap := map[string]any{}
+	cyclicMap["self"] = cyclicMap
+	_, err = ValidateCloudEvent(CloudEvent{
+		Source: "urn:acme:erp-odoo",
+		Type:   "com.acme.odoo.invoice_paid.v1",
+		Data:   cyclicMap,
+	})
+	if sdkErr := asSDKError(t, err); sdkErr.Code != "MEDALLION_INVALID_CLOUDEVENT" {
+		t.Fatalf("cyclic map: got %q, want MEDALLION_INVALID_CLOUDEVENT", sdkErr.Code)
+	}
+
+	cyclicSlice := make([]any, 1)
+	cyclicSlice[0] = cyclicSlice
+	_, err = ValidateCloudEvent(CloudEvent{
+		Source: "urn:acme:erp-odoo",
+		Type:   "com.acme.odoo.invoice_paid.v1",
+		Data:   map[string]any{"loop": cyclicSlice},
+	})
+	if sdkErr := asSDKError(t, err); sdkErr.Code != "MEDALLION_INVALID_CLOUDEVENT" {
+		t.Fatalf("cyclic slice: got %q, want MEDALLION_INVALID_CLOUDEVENT", sdkErr.Code)
+	}
+
+	shared := map[string]any{"x": 1}
+	if _, err := ValidateCloudEvent(CloudEvent{
+		Source: "urn:acme:erp-odoo",
+		Type:   "com.acme.odoo.invoice_paid.v1",
+		Data:   map[string]any{"a": shared, "b": shared},
+	}); err != nil {
+		t.Fatalf("shared non-cyclic map should pass: %v", err)
+	}
+
+	// Canonical JSON must not HTML-escape <, >, &.
+	raw, err := ToCloudEventJSON(CloudEvent{
+		ID:     "evt_html_1",
+		Source: "urn:acme:erp-odoo",
+		Type:   "com.acme.odoo.invoice_paid.v1",
+		Time:   "2026-12-24T12:00:00Z",
+		Data:   map[string]any{"expr": "a < b & c > d"},
+	})
+	if err != nil {
+		t.Fatalf("to json html: %v", err)
+	}
+	if !strings.Contains(string(raw), `"expr":"a < b & c > d"`) {
+		t.Fatalf("expected unescaped HTML characters in CloudEvent JSON, got %s", string(raw))
+	}
+}

@@ -36,7 +36,7 @@ import type {
 } from "./types.js";
 
 export const DEFAULT_TRACK_NAMESPACE = "io.jimtech.medallion";
-export const DEFAULT_TRACK_SOURCE = "urn:medallion:sdk:track";
+export const DEFAULT_TRACK_SOURCE = "urn:jimtech:medallion-sdk";
 
 const NAMESPACE_PATTERN = /^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*$/;
 const MAX_NORMALIZED_EVENT_LENGTH = 128;
