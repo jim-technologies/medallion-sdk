@@ -25,7 +25,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: flox/install-flox-action@5bb9eaaffbeaa699a8251a1ae21ecf4c8e0e37d4 # v2.7.0
+      - uses: flox/install-flox-action@01c62cd3b05c23d6d9ed6d420a6f7dcf1ee6437b # v2.8.0
         with:
           disable-metrics: "true"
 
