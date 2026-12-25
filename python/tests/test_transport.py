@@ -257,8 +257,8 @@ class TransportTests(unittest.TestCase):
         request = server.requests[0]
         self.assertEqual(request["path"], LIST_TABLES)
         headers = request["headers"]
-        self.assertEqual(headers.get("x-medallion-api-key"), "secret-api-key")
-        self.assertEqual(headers.get("x-medallion-workspace-id"), WORKSPACE_ID)
+        self.assertEqual(headers.get("medallion-api-key"), "secret-api-key")
+        self.assertEqual(headers.get("medallion-workspace-id"), WORKSPACE_ID)
         self.assertEqual(headers.get("connect-protocol-version"), "1")
         self.assertEqual(headers.get_content_type(), "application/json")
         self.assertTrue(headers.get("connect-timeout-ms").isdigit())
@@ -277,6 +277,7 @@ class TransportTests(unittest.TestCase):
             _list_tables(client)
         headers = server.requests[0]["headers"]
         self.assertEqual(headers.get("authorization"), "Bearer jwt-value")
+        self.assertIsNone(headers.get("medallion-api-key"))
         self.assertIsNone(headers.get("x-medallion-api-key"))
 
         for options in (
@@ -314,7 +315,7 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(raised.exception.connect_code, "permission_denied")
         self.assertEqual(len(server.requests), 2)
         self.assertEqual(
-            server.requests[1]["headers"].get("x-medallion-workspace-id"),
+            server.requests[1]["headers"].get("medallion-workspace-id"),
             OTHER_WORKSPACE_ID,
         )
 
@@ -323,7 +324,7 @@ class TransportTests(unittest.TestCase):
             (
                 "api-key",
                 {"api_key": "fixture-api-key"},
-                "x-medallion-api-key",
+                "medallion-api-key",
                 "fixture-api-key",
             ),
             (
@@ -452,7 +453,10 @@ class TransportTests(unittest.TestCase):
             "https://api.example.com",
             401,
             "Unauthorized",
-            {"x-request-id": "request-auth-read-failure"},
+            {
+                "Request-Id": "request-auth-read-failure",
+                "X-Request-Id": "request-legacy-ignored",
+            },
             error_body,
         )
         terminal_client = _RequestClient(
@@ -607,7 +611,7 @@ class TransportTests(unittest.TestCase):
             client = _client(server, tracing=True)
 
             def inject_protected(_config: Any, headers: dict[str, str]) -> None:
-                headers["X-Medallion-Workspace-Id"] = OTHER_WORKSPACE_ID
+                headers["Medallion-Workspace-Id"] = OTHER_WORKSPACE_ID
 
             with patch(
                 "medallion.request.inject_trace_context",
@@ -624,6 +628,8 @@ class TransportTests(unittest.TestCase):
                 {
                     "Authorization": "Bearer attacker",
                     "Host": "attacker.example",
+                    "Medallion-Workspace-Id": OTHER_WORKSPACE_ID,
+                    "Medallion-Api-Key": "attacker-key",
                     "X-Medallion-Workspace-Id": OTHER_WORKSPACE_ID,
                     "X-Medallion-API-Key": "attacker-key",
                     "X-Custom-Exfiltration": "forbidden",
@@ -641,8 +647,10 @@ class TransportTests(unittest.TestCase):
 
         headers = server.requests[0]["headers"]
         self.assertIsNone(headers.get("authorization"))
-        self.assertEqual(headers.get("x-medallion-api-key"), "secret-api-key")
-        self.assertEqual(headers.get("x-medallion-workspace-id"), WORKSPACE_ID)
+        self.assertEqual(headers.get("medallion-api-key"), "secret-api-key")
+        self.assertEqual(headers.get("medallion-workspace-id"), WORKSPACE_ID)
+        self.assertIsNone(headers.get("x-medallion-api-key"))
+        self.assertIsNone(headers.get("x-medallion-workspace-id"))
         self.assertNotEqual(headers.get("host"), "attacker.example")
         self.assertIsNone(headers.get("x-custom-exfiltration"))
         self.assertEqual(

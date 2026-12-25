@@ -462,7 +462,7 @@ export class RequestClient {
     } else {
       setValidatedHeader(
         headers,
-        "X-Medallion-API-Key",
+        "Medallion-Api-Key",
         this.#credential.value,
         "credential",
       );
@@ -470,7 +470,7 @@ export class RequestClient {
 
     setValidatedHeader(
       headers,
-      "X-Medallion-Workspace-Id",
+      "Medallion-Workspace-Id",
       this.#workspaceId,
       "workspaceId",
     );
@@ -767,8 +767,8 @@ function readRequestId(
   redactions: readonly string[],
 ): string | undefined {
   let value =
-    headers.get("x-request-id") ??
     headers.get("request-id") ??
+    headers.get("x-request-id") ??
     headers.get("x-correlation-id") ??
     undefined;
   if (value === undefined) return undefined;
@@ -828,6 +828,8 @@ const PROTECTED_REQUEST_HEADERS = new Set([
   "content-type",
   "host",
   "idempotency-key",
+  "medallion-api-key",
+  "medallion-workspace-id",
   "transfer-encoding",
   "x-medallion-api-key",
   "x-medallion-workspace-id",

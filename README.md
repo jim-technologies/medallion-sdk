@@ -102,9 +102,13 @@ const medallion = new MedallionClient({
 });
 ```
 
-The SDK sends the API key only as `X-Medallion-API-Key` and the configured
-workspace only as `X-Medallion-Workspace-Id`. A bearer `accessToken` is also
-supported for an authorized server-side flow; configure exactly one of
+The SDK sends the API key only as the canonical RFC 6648 header
+`Medallion-Api-Key` and the configured workspace only as
+`Medallion-Workspace-Id` (servers may also accept legacy `X-Medallion-API-Key`
+/ `X-Medallion-Workspace-Id` during overlap; the SDK blocks caller override of
+both canonical and legacy spellings). Response correlation IDs read canonical
+`Request-Id` first, with `X-Request-Id` fallback. A bearer `accessToken` is
+also supported for an authorized server-side flow; configure exactly one of
 `apiKey` or `accessToken`. The SDK does not acquire or refresh tokens.
 Workspace identity comes only from the verified transport on the ingest
 surface: no ingest request body carries a workspace field.
@@ -300,6 +304,14 @@ frame = client.tables.query(
 TypeScript has full base parity (append, query, table management); its
 dataframe conveniences follow when a real consumer needs them. Go ships
 generated bindings plus a deliberately thin client.
+
+## CNCF CloudEvents v1.0 publishing
+
+All three SDKs include a CNCF CloudEvents v1.0 publisher (`CloudEventsPublisher`
+in TypeScript and Python, `NewCloudEventsPublisher` in Go) that validates
+event attributes, propagates W3C Trace Context (`traceparent`), enforces
+secret hygiene before any network I/O, and lands batches idempotently into a
+declared Medallion table using canonical RFC 6648 transport headers.
 
 ## Structured errors and retries
 

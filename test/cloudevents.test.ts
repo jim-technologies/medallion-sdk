@@ -112,7 +112,7 @@ describe("CloudEventsPublisher", () => {
     const fetch = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         jsonResponse({ acceptedRows: "2" }, 200, {
-          "x-request-id": "req_ce_1",
+          "request-id": "req_ce_1",
         }),
     );
     const fixedNow = () => new Date("2026-12-24T12:00:00.000Z");
@@ -153,7 +153,8 @@ describe("CloudEventsPublisher", () => {
     expect(url).toBe(`https://api.example.com/${INGEST_SERVICE}/AppendRows`);
     const headers = init?.headers as Headers;
     expect(headers.get("idempotency-key")).toBe(first.idempotencyKey);
-    expect(headers.get("x-medallion-workspace-id")).toBe(WORKSPACE_ID);
+    expect(headers.get("medallion-api-key")).toBe("scoped_example_key");
+    expect(headers.get("medallion-workspace-id")).toBe(WORKSPACE_ID);
 
     const body = requestBody(init);
     expect(body.table).toBe("tables/cloudevents_audit");

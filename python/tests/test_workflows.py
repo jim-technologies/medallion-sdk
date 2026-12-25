@@ -117,12 +117,8 @@ class WorkflowsFactoryTests(unittest.TestCase):
 
             request = server.requests[0]
             self.assertEqual(request["path"], f"{STORE_PATH}/GetStoreCapabilities")
-            self.assertEqual(
-                request["headers"]["x-medallion-api-key"], "fixture-api-key"
-            )
-            self.assertEqual(
-                request["headers"]["x-medallion-workspace-id"], WORKSPACE_ID
-            )
+            self.assertEqual(request["headers"]["medallion-api-key"], "fixture-api-key")
+            self.assertEqual(request["headers"]["medallion-workspace-id"], WORKSPACE_ID)
             self.assertNotIn("authorization", request["headers"])
 
     def test_query_store_reaches_the_index_service_with_the_same_identity(self) -> None:
@@ -139,12 +135,8 @@ class WorkflowsFactoryTests(unittest.TestCase):
 
             request = server.requests[0]
             self.assertEqual(request["path"], f"{QUERY_PATH}/ListWorkflows")
-            self.assertEqual(
-                request["headers"]["x-medallion-api-key"], "fixture-api-key"
-            )
-            self.assertEqual(
-                request["headers"]["x-medallion-workspace-id"], WORKSPACE_ID
-            )
+            self.assertEqual(request["headers"]["medallion-api-key"], "fixture-api-key")
+            self.assertEqual(request["headers"]["medallion-workspace-id"], WORKSPACE_ID)
 
     def test_access_token_rides_as_a_bearer_credential(self) -> None:
         with StorageServer(_capabilities()) as server:
@@ -153,6 +145,7 @@ class WorkflowsFactoryTests(unittest.TestCase):
 
             headers = server.requests[0]["headers"]
             self.assertEqual(headers["authorization"], "Bearer fixture-jwt")
+            self.assertNotIn("medallion-api-key", headers)
             self.assertNotIn("x-medallion-api-key", headers)
 
     def test_caller_interceptors_cannot_displace_the_medallion_identity(self) -> None:
@@ -160,6 +153,8 @@ class WorkflowsFactoryTests(unittest.TestCase):
             async def intercept_unary(
                 self, call_next: Any, request: Any, ctx: Any
             ) -> Any:
+                ctx.request_headers["Medallion-Workspace-Id"] = "ws_other"
+                ctx.request_headers["Medallion-Api-Key"] = "stolen"
                 ctx.request_headers["X-Medallion-Workspace-Id"] = "ws_other"
                 ctx.request_headers["X-Medallion-API-Key"] = "stolen"
                 ctx.request_headers["X-Caller-Trace"] = "kept"
@@ -171,8 +166,10 @@ class WorkflowsFactoryTests(unittest.TestCase):
             asyncio.run(store.claim_capability())
 
             headers = server.requests[0]["headers"]
-            self.assertEqual(headers["x-medallion-workspace-id"], WORKSPACE_ID)
-            self.assertEqual(headers["x-medallion-api-key"], "fixture-api-key")
+            self.assertEqual(headers["medallion-workspace-id"], WORKSPACE_ID)
+            self.assertEqual(headers["medallion-api-key"], "fixture-api-key")
+            self.assertNotIn("x-medallion-workspace-id", headers)
+            self.assertNotIn("x-medallion-api-key", headers)
             # A caller interceptor still contributes everything else.
             self.assertEqual(headers["x-caller-trace"], "kept")
 

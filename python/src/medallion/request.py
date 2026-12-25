@@ -62,6 +62,8 @@ _PROTECTED_HEADERS = frozenset(
         "content-type",
         "host",
         "idempotency-key",
+        "medallion-api-key",
+        "medallion-workspace-id",
         "x-medallion-api-key",
         "x-medallion-workspace-id",
     }
@@ -262,11 +264,11 @@ class _RequestClient:
         identity that ``_headers`` builds alongside them.
         """
 
-        headers = {"X-Medallion-Workspace-Id": self._workspace_id}
+        headers = {"Medallion-Workspace-Id": self._workspace_id}
         if self._access_token:
             headers["Authorization"] = f"Bearer {self._access_token}"
         else:
-            headers["X-Medallion-API-Key"] = self._api_key or ""
+            headers["Medallion-Api-Key"] = self._api_key or ""
         return headers
 
     def _post_proto(
@@ -517,12 +519,12 @@ class _RequestClient:
                 min(MAX_CONNECT_TIMEOUT_MS, max(1, math.ceil(remaining * 1000)))
             ),
             "Content-Type": "application/json",
-            "X-Medallion-Workspace-Id": self._workspace_id,
+            "Medallion-Workspace-Id": self._workspace_id,
         }
         if self._access_token:
             headers["Authorization"] = f"Bearer {self._access_token}"
         else:
-            headers["X-Medallion-API-Key"] = self._api_key or ""
+            headers["Medallion-Api-Key"] = self._api_key or ""
         return headers
 
 
@@ -690,8 +692,28 @@ def _request_id(
     headers: Any,
     secrets: Sequence[str | None] = (),
 ) -> str | None:
-    value = headers.get("x-request-id") or headers.get("x-medallion-request-id")
+    value = _first_header(
+        headers,
+        "request-id",
+        "x-request-id",
+        "x-correlation-id",
+        "x-medallion-request-id",
+    )
     return _safe_text(value, maximum=256, secrets=secrets)
+
+
+def _first_header(headers: Any, *names: str) -> str | None:
+    for name in names:
+        value = headers.get(name)
+        if isinstance(value, str) and value.strip():
+            return value
+    if isinstance(headers, Mapping):
+        lowered = {str(key).lower(): val for key, val in headers.items()}
+        for name in names:
+            value = lowered.get(name.lower())
+            if isinstance(value, str) and value.strip():
+                return value
+    return None
 
 
 def _optional_secret(value: str | None) -> str | None:

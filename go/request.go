@@ -218,7 +218,17 @@ func (c *requestClient) postProtoWithOptions(ctx context.Context, path string, r
 			return protoEnvelope{}, classified
 		}
 
-		requestID := sanitizeText(redactText(httpResp.Header.Get("x-request-id"), redactions), 256)
+		requestID := sanitizeText(
+			redactText(
+				firstNonBlank(
+					httpResp.Header.Get("Request-Id"),
+					httpResp.Header.Get("X-Request-Id"),
+					httpResp.Header.Get("X-Correlation-Id"),
+				),
+				redactions,
+			),
+			256,
+		)
 		responseLimit := c.responseMax
 		if responseLimit <= 0 {
 			responseLimit = maxResponseBytes
@@ -320,6 +330,8 @@ func (c *requestClient) setRequestHeaders(request *http.Request, ctx context.Con
 		"Content-Encoding",
 		"Content-Length",
 		"Content-Type",
+		"Medallion-Api-Key",
+		"Medallion-Workspace-Id",
 		"Transfer-Encoding",
 		"X-Medallion-API-Key",
 		"X-Medallion-Workspace-Id",
@@ -329,11 +341,11 @@ func (c *requestClient) setRequestHeaders(request *http.Request, ctx context.Con
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("Connect-Protocol-Version", "1")
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("X-Medallion-Workspace-Id", workspaceID)
+	request.Header.Set("Medallion-Workspace-Id", workspaceID)
 	if c.accessToken != "" {
 		request.Header.Set("Authorization", "Bearer "+c.accessToken)
 	} else {
-		request.Header.Set("X-Medallion-API-Key", c.apiKey)
+		request.Header.Set("Medallion-Api-Key", c.apiKey)
 	}
 	if deadline, ok := ctx.Deadline(); ok {
 		remaining := time.Until(deadline)

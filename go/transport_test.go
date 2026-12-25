@@ -74,13 +74,13 @@ func TestAuthenticationWorkspaceAndTimeoutHeaders(t *testing.T) {
 	if err := listTables(ctx, apiClient); err != nil {
 		t.Fatalf("list with API key: %v", err)
 	}
-	if got := headers[0].Get("X-Medallion-API-Key"); got != "service-key" {
+	if got := headers[0].Get("Medallion-Api-Key"); got != "service-key" {
 		t.Fatalf("API key header = %q", got)
 	}
 	if got := headers[0].Get("Authorization"); got != "" {
 		t.Fatalf("API-key request authorization = %q", got)
 	}
-	if got := headers[0].Get("X-Medallion-Workspace-Id"); got != testWorkspaceID {
+	if got := headers[0].Get("Medallion-Workspace-Id"); got != testWorkspaceID {
 		t.Fatalf("workspace = %q", got)
 	}
 	if got := headers[0].Get("Connect-Protocol-Version"); got != "1" {
@@ -108,10 +108,10 @@ func TestAuthenticationWorkspaceAndTimeoutHeaders(t *testing.T) {
 	if got := headers[1].Get("Authorization"); got != "Bearer jwt-token" {
 		t.Fatalf("JWT authorization = %q", got)
 	}
-	if got := headers[1].Get("X-Medallion-API-Key"); got != "" {
+	if got := headers[1].Get("Medallion-Api-Key"); got != "" {
 		t.Fatalf("JWT request API key = %q", got)
 	}
-	if got := headers[1].Get("X-Medallion-Workspace-Id"); got != otherWorkspaceID {
+	if got := headers[1].Get("Medallion-Workspace-Id"); got != otherWorkspaceID {
 		t.Fatalf("JWT workspace = %q", got)
 	}
 
@@ -132,7 +132,7 @@ func TestRedirectsNeverForwardAPIKeyOrJWTHeaders(t *testing.T) {
 		{
 			name:   "API key",
 			config: ClientConfig{APIKey: "fixture-api-key"},
-			header: "X-Medallion-API-Key",
+			header: "Medallion-Api-Key",
 			value:  "fixture-api-key",
 		},
 		{
@@ -533,7 +533,8 @@ func TestUnknownErrorInfoIsStructuredAndNotRetried(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls++
 		w.Header().Set("content-type", "application/json")
-		w.Header().Set("x-request-id", "req_denied")
+		w.Header().Set("Request-Id", "req_denied")
+		w.Header().Set("X-Request-Id", "req_legacy_ignored")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		writeConnectError(t, w, "unavailable", "POLICY_DENIED", map[string]string{"policy": "workspace-boundary"})
 	}))

@@ -85,7 +85,7 @@ func TestIngestAppendRowsStampsBatchKeyAndCanonicalRoute(t *testing.T) {
 	if seen.body["requestId"] != key {
 		t.Fatalf("expected the wire request_id to carry the batch key, got %v", seen.body["requestId"])
 	}
-	if seen.headers.Get("X-Medallion-Workspace-Id") != testWorkspaceID {
+	if seen.headers.Get("Medallion-Workspace-Id") != testWorkspaceID {
 		t.Fatalf("workspace header missing")
 	}
 	rows := seen.body["rows"].([]any)

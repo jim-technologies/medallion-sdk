@@ -147,6 +147,17 @@ class StoreCapabilities:
         return self.event_delivery_capability == _EVENT_DELIVERY_CREATE_ONLY
 
 
+_IDENTITY_HEADER_NAMES = frozenset(
+    {
+        "authorization",
+        "medallion-api-key",
+        "medallion-workspace-id",
+        "x-medallion-api-key",
+        "x-medallion-workspace-id",
+    }
+)
+
+
 class _MedallionIdentity:
     """Attaches the client's credential and workspace to every storage RPC.
 
@@ -159,6 +170,9 @@ class _MedallionIdentity:
         self._headers = dict(headers)
 
     async def intercept_unary(self, call_next: Any, request: Any, ctx: Any) -> Any:
+        for existing in list(ctx.request_headers):
+            if str(existing).lower() in _IDENTITY_HEADER_NAMES:
+                del ctx.request_headers[existing]
         for name, value in self._headers.items():
             ctx.request_headers[name] = value
         return await call_next(request, ctx)

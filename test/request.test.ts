@@ -38,8 +38,8 @@ describe("RequestClient", () => {
     expect(init?.method).toBe("POST");
     expect(init?.redirect).toBe("error");
     expect(headers.get("authorization")).toBeNull();
-    expect(headers.get("x-medallion-api-key")).toBe("test_api_key");
-    expect(headers.get("x-medallion-workspace-id")).toBe(
+    expect(headers.get("medallion-api-key")).toBe("test_api_key");
+    expect(headers.get("medallion-workspace-id")).toBe(
       "ws_01jz9q5g6rsf7r5ar4rah1b2c3",
     );
     expect(headers.get("connect-protocol-version")).toBe("1");
@@ -77,7 +77,8 @@ describe("RequestClient", () => {
           status: 400,
           headers: {
             "content-type": "application/json",
-            "x-request-id": "req_123",
+            "request-id": "req_123",
+            "x-request-id": "req_legacy_ignored",
           },
         });
       },
@@ -145,15 +146,22 @@ describe("RequestClient", () => {
       fetch,
     });
 
-    await expect(
-      client.request({
-        method: "POST",
-        path: "/medallion.ingest.v1.MedallionIngestService/ListTables",
-        headers: {
-          "X-Medallion-Workspace-Id": "ws_01jz9q5g6rsf7r5ar4rah1b2c4",
-        },
-      }),
-    ).rejects.toMatchObject({ code: "MEDALLION_PROTECTED_HEADER" });
+    for (const protectedHeader of [
+      "Medallion-Workspace-Id",
+      "X-Medallion-Workspace-Id",
+      "Medallion-Api-Key",
+      "X-Medallion-API-Key",
+    ]) {
+      await expect(
+        client.request({
+          method: "POST",
+          path: "/medallion.ingest.v1.MedallionIngestService/ListTables",
+          headers: {
+            [protectedHeader]: "ws_01jz9q5g6rsf7r5ar4rah1b2c4",
+          },
+        }),
+      ).rejects.toMatchObject({ code: "MEDALLION_PROTECTED_HEADER" });
+    }
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -229,7 +237,7 @@ describe("RequestClient", () => {
     });
     const headers = fetch.mock.calls[0]?.[1]?.headers as Headers;
     expect(headers.get("authorization")).toBeNull();
-    expect(headers.get("x-medallion-api-key")).toBe("fallback_key");
+    expect(headers.get("medallion-api-key")).toBe("fallback_key");
 
     expect(
       () =>
@@ -326,6 +334,7 @@ describe("RequestClient", () => {
     const headers = init?.headers as Headers;
     expect(init?.redirect).toBe("error");
     expect(headers.get("authorization")).toBe("Bearer test_access_token");
+    expect(headers.get("medallion-api-key")).toBeNull();
     expect(headers.get("x-medallion-api-key")).toBeNull();
   });
 
@@ -678,6 +687,11 @@ describe("RequestClient", () => {
         setter.set(carrier, "authorization", "Bearer injected_attacker");
         setter.set(
           carrier,
+          "medallion-workspace-id",
+          "ws_01jz9q5g6rsf7r5ar4rah1b2c4",
+        );
+        setter.set(
+          carrier,
           "x-medallion-workspace-id",
           "ws_01jz9q5g6rsf7r5ar4rah1b2c4",
         );
@@ -722,12 +736,13 @@ describe("RequestClient", () => {
     expect(JSON.stringify(spans)).not.toContain("trace_secret_api_key");
     expect(JSON.stringify(spans)).not.toContain("trace_secret_payload");
     expect(outgoingHeaders?.get("authorization")).toBeNull();
-    expect(outgoingHeaders?.get("x-medallion-api-key")).toBe(
+    expect(outgoingHeaders?.get("medallion-api-key")).toBe(
       "trace_secret_api_key",
     );
-    expect(outgoingHeaders?.get("x-medallion-workspace-id")).toBe(
+    expect(outgoingHeaders?.get("medallion-workspace-id")).toBe(
       "ws_01jz9q5g6rsf7r5ar4rah1b2c3",
     );
+    expect(outgoingHeaders?.get("x-medallion-workspace-id")).toBeNull();
     expect(outgoingHeaders?.get("content-type")).toBe("application/json");
     expect(outgoingHeaders?.get("x-untrusted-propagation")).toBeNull();
     expect(outgoingHeaders?.get("traceparent")).toBe(
