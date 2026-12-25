@@ -1,4 +1,28 @@
 from .client import MedallionClient
+from .cloudevents import (
+    CLOUDEVENT_TYPE_PATTERN,
+    CLOUDEVENTS_SPEC_VERSION,
+    CLOUDEVENTS_TABLE_COLUMNS,
+    DEFAULT_CLOUDEVENT_DATACONTENTTYPE,
+    DEFAULT_CLOUDEVENTS_TABLE,
+    MAX_CLOUDEVENT_DATA_BYTES,
+    MAX_CLOUDEVENT_DATA_DEPTH,
+    CloudEvent,
+    CloudEventsPublisher,
+    CloudEventsPublishResult,
+    SecretHygieneMode,
+    to_cloudevent_json,
+    validate_cloudevent,
+)
+from .compat import (
+    DEFAULT_TRACK_NAMESPACE,
+    DEFAULT_TRACK_SOURCE,
+    BigQueryCompatAdapter,
+    BigQueryInsertAllResult,
+    BigQueryQueryResult,
+    TrackCompatAdapter,
+    normalize_track_event_name,
+)
 from .errors import (
     KNOWN_ERROR_DOMAIN,
     KnownErrorReason,
@@ -32,9 +56,24 @@ from .workflows import (
 )
 
 __all__ = [
+    "BigQueryCompatAdapter",
+    "BigQueryInsertAllResult",
+    "BigQueryQueryResult",
+    "CLOUDEVENT_TYPE_PATTERN",
+    "CLOUDEVENTS_SPEC_VERSION",
+    "CLOUDEVENTS_TABLE_COLUMNS",
+    "CloudEvent",
+    "CloudEventsPublisher",
+    "CloudEventsPublishResult",
+    "DEFAULT_CLOUDEVENT_DATACONTENTTYPE",
+    "DEFAULT_CLOUDEVENTS_TABLE",
+    "DEFAULT_TRACK_NAMESPACE",
+    "DEFAULT_TRACK_SOURCE",
     "IngestClient",
     "KnownErrorReason",
     "KNOWN_ERROR_DOMAIN",
+    "MAX_CLOUDEVENT_DATA_BYTES",
+    "MAX_CLOUDEVENT_DATA_DEPTH",
     "MedallionAPIError",
     "MedallionClient",
     "MedallionError",
@@ -44,6 +83,7 @@ __all__ = [
     "RECORD_STORE_METHODS",
     "RECORD_STORE_SERVICE",
     "RetryConfig",
+    "SecretHygieneMode",
     "StoreCapabilities",
     "Table",
     "TableAppendResult",
@@ -55,7 +95,11 @@ __all__ = [
     "TEMPORALESS_COMMIT",
     "TEMPORALESS_VERSION",
     "TracingConfig",
+    "TrackCompatAdapter",
     "WorkflowsClient",
     "ingest_pb2",
+    "normalize_track_event_name",
     "stable_idempotency_key",
+    "to_cloudevent_json",
+    "validate_cloudevent",
 ]
