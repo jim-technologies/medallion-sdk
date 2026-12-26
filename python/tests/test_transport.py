@@ -21,7 +21,7 @@ from medallion import (
     TracingConfig,
     ingest_pb2,
 )
-from medallion.request import _RequestClient, _retry_delay
+from medallion.request import _request_id, _RequestClient, _retry_delay
 
 WORKSPACE_ID = "ws_01jz9q5g6rsf7r5ar4rah1b2c3"
 OTHER_WORKSPACE_ID = "ws_01jz9q5g6rsf7r5ar4rah1b2c4"
@@ -258,7 +258,9 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(request["path"], LIST_TABLES)
         headers = request["headers"]
         self.assertEqual(headers.get("medallion-api-key"), "secret-api-key")
+        self.assertEqual(headers.get("x-medallion-api-key"), "secret-api-key")
         self.assertEqual(headers.get("medallion-workspace-id"), WORKSPACE_ID)
+        self.assertEqual(headers.get("x-medallion-workspace-id"), WORKSPACE_ID)
         self.assertEqual(headers.get("connect-protocol-version"), "1")
         self.assertEqual(headers.get_content_type(), "application/json")
         self.assertTrue(headers.get("connect-timeout-ms").isdigit())
@@ -279,6 +281,8 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(headers.get("authorization"), "Bearer jwt-value")
         self.assertIsNone(headers.get("medallion-api-key"))
         self.assertIsNone(headers.get("x-medallion-api-key"))
+        self.assertEqual(headers.get("medallion-workspace-id"), WORKSPACE_ID)
+        self.assertEqual(headers.get("x-medallion-workspace-id"), WORKSPACE_ID)
 
         for options in (
             {"api_key": "key", "access_token": "jwt"},
@@ -318,6 +322,10 @@ class TransportTests(unittest.TestCase):
             server.requests[1]["headers"].get("medallion-workspace-id"),
             OTHER_WORKSPACE_ID,
         )
+        self.assertEqual(
+            server.requests[1]["headers"].get("x-medallion-workspace-id"),
+            OTHER_WORKSPACE_ID,
+        )
 
     def test_redirects_never_forward_api_key_or_jwt_headers(self) -> None:
         authentication = (
@@ -354,6 +362,11 @@ class TransportTests(unittest.TestCase):
                     self.assertEqual(raised.exception.status, 307)
                     self.assertEqual(len(server.source_requests), 1)
                     self.assertEqual(server.source_requests[0].get(header), expected)
+                    if auth_name == "api-key":
+                        self.assertEqual(
+                            server.source_requests[0].get("x-medallion-api-key"),
+                            expected,
+                        )
                     self.assertEqual(server.target_requests, [])
 
     def test_success_and_error_responses_are_bounded(self) -> None:
@@ -648,9 +661,9 @@ class TransportTests(unittest.TestCase):
         headers = server.requests[0]["headers"]
         self.assertIsNone(headers.get("authorization"))
         self.assertEqual(headers.get("medallion-api-key"), "secret-api-key")
+        self.assertEqual(headers.get("x-medallion-api-key"), "secret-api-key")
         self.assertEqual(headers.get("medallion-workspace-id"), WORKSPACE_ID)
-        self.assertIsNone(headers.get("x-medallion-api-key"))
-        self.assertIsNone(headers.get("x-medallion-workspace-id"))
+        self.assertEqual(headers.get("x-medallion-workspace-id"), WORKSPACE_ID)
         self.assertNotEqual(headers.get("host"), "attacker.example")
         self.assertIsNone(headers.get("x-custom-exfiltration"))
         self.assertEqual(
@@ -913,6 +926,78 @@ class TransportTests(unittest.TestCase):
                     self.assertNotIn(secret, value or "")
                 self.assertEqual(error.request_id, "request-[REDACTED]")
                 self.assertEqual(error.details[0]["value"], "[REDACTED]")
+
+    def test_dual_send_request_id_headers(self) -> None:
+        with ScriptedServer([Reply(200, {"tables": []})]) as server:
+            client = _RequestClient(
+                base_url=server.url,
+                workspace_id=WORKSPACE_ID,
+                api_key="secret-api-key",
+            )
+            client._post(
+                LIST_TABLES,
+                b"{}",
+                timeout=None,
+                cancellation_event=None,
+                retry_safe=False,
+                request_id="req_py_outgoing",
+            )
+            client._post(
+                LIST_TABLES,
+                b"{}",
+                timeout=None,
+                cancellation_event=None,
+                retry_safe=False,
+            )
+
+        with_id = server.requests[0]["headers"]
+        self.assertEqual(with_id.get("request-id"), "req_py_outgoing")
+        self.assertEqual(with_id.get("x-request-id"), "req_py_outgoing")
+
+        without_id = server.requests[1]["headers"]
+        self.assertIsNone(without_id.get("request-id"))
+        self.assertIsNone(without_id.get("x-request-id"))
+
+    def test_response_request_id_accepts_canonical_and_legacy_headers(self) -> None:
+        cases = (
+            (
+                "canonical_only",
+                {"Request-Id": "req_canonical_only"},
+                "req_canonical_only",
+            ),
+            ("legacy_only", {"X-Request-Id": "req_legacy_only"}, "req_legacy_only"),
+            (
+                "canonical_wins_mixed_case_dict",
+                {
+                    "Request-Id": "req_canonical_wins",
+                    "x-request-id": "req_legacy_ignored",
+                },
+                "req_canonical_wins",
+            ),
+            (
+                "blank_canonical_falls_back_to_legacy",
+                {
+                    "Request-Id": "   ",
+                    "X-Request-Id": "req_blank_fallback",
+                },
+                "req_blank_fallback",
+            ),
+        )
+        for name, response_headers, expected in cases:
+            with self.subTest(case=name):
+                self.assertEqual(_request_id(response_headers), expected)
+
+        with ScriptedServer(
+            [
+                Reply(200, {"tables": []}, {"Request-Id": "req_http_canonical"}),
+                Reply(200, {"tables": []}, {"X-Request-Id": "req_http_legacy"}),
+            ]
+        ) as server:
+            client = _client(server)
+            _, first_id = _list_tables(client)
+            _, second_id = _list_tables(client)
+        self.assertEqual(first_id, "req_http_canonical")
+        self.assertEqual(second_id, "req_http_legacy")
 
     def test_every_known_and_unknown_error_reason_decodes(self) -> None:
         from medallion.errors import error_info_from_details

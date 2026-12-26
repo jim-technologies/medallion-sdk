@@ -321,6 +321,12 @@ func (c *requestClient) setRequestHeaders(request *http.Request, ctx context.Con
 	// boundary below then overwrites or removes every protected header, so a
 	// custom propagator cannot replace credentials, scope, protocol, timeout, or
 	// idempotency metadata.
+	//
+	// During the RFC 6648 header transition, dual-send both canonical and legacy
+	// header names with identical values. Rollout order: every receiving server
+	// must be deployed with dual-header acceptance before any dual-sending
+	// client is released, and legacy headers may be removed only after every
+	// live server is confirmed dual-accept.
 	c.tracing.inject(ctx, request.Header)
 	for _, name := range []string{
 		"Accept",
@@ -333,7 +339,7 @@ func (c *requestClient) setRequestHeaders(request *http.Request, ctx context.Con
 		"Medallion-Api-Key",
 		"Medallion-Workspace-Id",
 		"Transfer-Encoding",
-		"X-Medallion-API-Key",
+		"X-Medallion-Api-Key",
 		"X-Medallion-Workspace-Id",
 	} {
 		request.Header.Del(name)
@@ -342,10 +348,19 @@ func (c *requestClient) setRequestHeaders(request *http.Request, ctx context.Con
 	request.Header.Set("Connect-Protocol-Version", "1")
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Medallion-Workspace-Id", workspaceID)
+	request.Header.Set("X-Medallion-Workspace-Id", workspaceID)
 	if c.accessToken != "" {
 		request.Header.Set("Authorization", "Bearer "+c.accessToken)
 	} else {
 		request.Header.Set("Medallion-Api-Key", c.apiKey)
+		request.Header.Set("X-Medallion-Api-Key", c.apiKey)
+	}
+	if requestID := firstNonBlank(
+		request.Header.Get("Request-Id"),
+		request.Header.Get("X-Request-Id"),
+	); requestID != "" {
+		request.Header.Set("Request-Id", requestID)
+		request.Header.Set("X-Request-Id", requestID)
 	}
 	if deadline, ok := ctx.Deadline(); ok {
 		remaining := time.Until(deadline)

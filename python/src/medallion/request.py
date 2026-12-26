@@ -262,13 +262,24 @@ class _RequestClient:
         A wrapped third-party ConnectRPC client negotiates its own protocol,
         codec, and timeout headers, so it must receive only the Medallion
         identity that ``_headers`` builds alongside them.
+
+        During the RFC 6648 header transition, both canonical and legacy header
+        names are dual-sent with identical values. Rollout order: every
+        receiving server must be deployed with dual-header acceptance before any
+        dual-sending client is released, and legacy headers may be removed only
+        after every live server is confirmed dual-accept.
         """
 
-        headers = {"Medallion-Workspace-Id": self._workspace_id}
+        headers = {
+            "Medallion-Workspace-Id": self._workspace_id,
+            "X-Medallion-Workspace-Id": self._workspace_id,
+        }
         if self._access_token:
             headers["Authorization"] = f"Bearer {self._access_token}"
         else:
-            headers["Medallion-Api-Key"] = self._api_key or ""
+            api_key = self._api_key or ""
+            headers["Medallion-Api-Key"] = api_key
+            headers["X-Medallion-Api-Key"] = api_key
         return headers
 
     def _post_proto(
@@ -332,6 +343,7 @@ class _RequestClient:
         cancellation_event: Event | None,
         retry_safe: bool,
         idempotency_key: str | None = None,
+        request_id: str | None = None,
     ) -> ResponseEnvelope:
         canonical_path = path if path.startswith("/") else "/" + path
         if canonical_path not in _CANONICAL_RPC_PATHS:
@@ -360,6 +372,7 @@ class _RequestClient:
 
                 headers = self._headers(
                     remaining,
+                    request_id=request_id,
                 )
                 if idempotency_key is not None:
                     headers["Idempotency-Key"] = idempotency_key
@@ -511,6 +524,8 @@ class _RequestClient:
     def _headers(
         self,
         remaining: float,
+        *,
+        request_id: str | None = None,
     ) -> dict[str, str]:
         headers = {
             "Accept": "application/json",
@@ -519,12 +534,14 @@ class _RequestClient:
                 min(MAX_CONNECT_TIMEOUT_MS, max(1, math.ceil(remaining * 1000)))
             ),
             "Content-Type": "application/json",
-            "Medallion-Workspace-Id": self._workspace_id,
+            **self.identity_headers(),
         }
-        if self._access_token:
-            headers["Authorization"] = f"Bearer {self._access_token}"
-        else:
-            headers["Medallion-Api-Key"] = self._api_key or ""
+        normalized_request_id = (
+            request_id.strip() if isinstance(request_id, str) else ""
+        )
+        if normalized_request_id:
+            headers["Request-Id"] = normalized_request_id
+            headers["X-Request-Id"] = normalized_request_id
         return headers
 
 
@@ -703,16 +720,19 @@ def _request_id(
 
 
 def _first_header(headers: Any, *names: str) -> str | None:
-    for name in names:
-        value = headers.get(name)
-        if isinstance(value, str) and value.strip():
-            return value
+    if headers is None:
+        return None
     if isinstance(headers, Mapping):
         lowered = {str(key).lower(): val for key, val in headers.items()}
         for name in names:
             value = lowered.get(name.lower())
             if isinstance(value, str) and value.strip():
                 return value
+        return None
+    for name in names:
+        value = headers.get(name)
+        if isinstance(value, str) and value.strip():
+            return value
     return None
 
 

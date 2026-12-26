@@ -88,6 +88,15 @@ func TestIngestAppendRowsStampsBatchKeyAndCanonicalRoute(t *testing.T) {
 	if seen.headers.Get("Medallion-Workspace-Id") != testWorkspaceID {
 		t.Fatalf("workspace header missing")
 	}
+	if seen.headers.Get("X-Medallion-Workspace-Id") != testWorkspaceID {
+		t.Fatalf("legacy workspace header missing")
+	}
+	if seen.headers.Get("Medallion-Api-Key") != "test-api-key" {
+		t.Fatalf("API key header missing")
+	}
+	if seen.headers.Get("X-Medallion-Api-Key") != "test-api-key" {
+		t.Fatalf("legacy API key header missing")
+	}
 	rows := seen.body["rows"].([]any)
 	if len(rows) != 2 {
 		t.Fatalf("expected 2 rows on the wire, got %d", len(rows))

@@ -77,11 +77,17 @@ func TestAuthenticationWorkspaceAndTimeoutHeaders(t *testing.T) {
 	if got := headers[0].Get("Medallion-Api-Key"); got != "service-key" {
 		t.Fatalf("API key header = %q", got)
 	}
+	if got := headers[0].Get("X-Medallion-Api-Key"); got != "service-key" {
+		t.Fatalf("legacy API key header = %q", got)
+	}
 	if got := headers[0].Get("Authorization"); got != "" {
 		t.Fatalf("API-key request authorization = %q", got)
 	}
 	if got := headers[0].Get("Medallion-Workspace-Id"); got != testWorkspaceID {
 		t.Fatalf("workspace = %q", got)
+	}
+	if got := headers[0].Get("X-Medallion-Workspace-Id"); got != testWorkspaceID {
+		t.Fatalf("legacy workspace = %q", got)
 	}
 	if got := headers[0].Get("Connect-Protocol-Version"); got != "1" {
 		t.Fatalf("Connect-Protocol-Version = %q", got)
@@ -111,8 +117,14 @@ func TestAuthenticationWorkspaceAndTimeoutHeaders(t *testing.T) {
 	if got := headers[1].Get("Medallion-Api-Key"); got != "" {
 		t.Fatalf("JWT request API key = %q", got)
 	}
+	if got := headers[1].Get("X-Medallion-Api-Key"); got != "" {
+		t.Fatalf("JWT request legacy API key = %q", got)
+	}
 	if got := headers[1].Get("Medallion-Workspace-Id"); got != otherWorkspaceID {
 		t.Fatalf("JWT workspace = %q", got)
+	}
+	if got := headers[1].Get("X-Medallion-Workspace-Id"); got != otherWorkspaceID {
+		t.Fatalf("JWT legacy workspace = %q", got)
 	}
 
 	_, err = NewClient(ClientConfig{BaseURL: server.URL, APIKey: "key"})
@@ -191,6 +203,9 @@ func TestRedirectsNeverForwardAPIKeyOrJWTHeaders(t *testing.T) {
 				}
 				if len(sourceHeaders) != 1 || sourceHeaders[0].Get(auth.header) != auth.value {
 					t.Fatalf("source authentication header = %#v", sourceHeaders)
+				}
+				if auth.header == "Medallion-Api-Key" && sourceHeaders[0].Get("X-Medallion-Api-Key") != auth.value {
+					t.Fatalf("source legacy API key header = %#v", sourceHeaders)
 				}
 				if len(redirectedHeaders) != 0 {
 					t.Fatalf("redirect target received credential-bearing request: %#v", redirectedHeaders)
@@ -805,6 +820,137 @@ func TestRetryAfterThatCannotFitDeadlineDeclinesRetry(t *testing.T) {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || calls != 1 {
 		t.Fatalf("error = %#v; calls = %d", err, calls)
+	}
+}
+
+func TestDualSendRequestIdHeaders(t *testing.T) {
+	client, err := newRequestClient(ClientConfig{
+		BaseURL:     "https://api.example.com",
+		APIKey:      "service-key",
+		WorkspaceID: testWorkspaceID,
+	})
+	if err != nil {
+		t.Fatalf("new request client: %v", err)
+	}
+
+	for _, test := range []struct {
+		name      string
+		initial   http.Header
+		wantID    string
+		wantEmpty bool
+	}{
+		{
+			name:      "absent",
+			initial:   http.Header{},
+			wantEmpty: true,
+		},
+		{
+			name:    "canonical only",
+			initial: http.Header{"Request-Id": []string{"req_go_canonical"}},
+			wantID:  "req_go_canonical",
+		},
+		{
+			name:    "legacy only",
+			initial: http.Header{"X-Request-Id": []string{"req_go_legacy"}},
+			wantID:  "req_go_legacy",
+		},
+		{
+			name: "canonical preferred when both differ",
+			initial: http.Header{
+				"Request-Id":   []string{"req_go_preferred"},
+				"X-Request-Id": []string{"req_go_discarded"},
+			},
+			wantID: "req_go_preferred",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodPost, "https://api.example.com"+listTablesPath, strings.NewReader("{}"))
+			if err != nil {
+				t.Fatalf("new request: %v", err)
+			}
+			for key, values := range test.initial {
+				for _, value := range values {
+					req.Header.Add(key, value)
+				}
+			}
+			client.setRequestHeaders(req, context.Background(), client.workspaceID)
+			if test.wantEmpty {
+				if got := req.Header.Get("Request-Id"); got != "" {
+					t.Fatalf("Request-Id = %q, want empty", got)
+				}
+				if got := req.Header.Get("X-Request-Id"); got != "" {
+					t.Fatalf("X-Request-Id = %q, want empty", got)
+				}
+				return
+			}
+			if got := req.Header.Get("Request-Id"); got != test.wantID {
+				t.Fatalf("Request-Id = %q, want %q", got, test.wantID)
+			}
+			if got := req.Header.Get("X-Request-Id"); got != test.wantID {
+				t.Fatalf("X-Request-Id = %q, want %q", got, test.wantID)
+			}
+		})
+	}
+}
+
+func TestResponseRequestIdAcceptsCanonicalAndLegacyHeaders(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		headers map[string]string
+		want    string
+	}{
+		{
+			name:    "canonical only",
+			headers: map[string]string{"Request-Id": "req_canonical_only"},
+			want:    "req_canonical_only",
+		},
+		{
+			name:    "legacy only",
+			headers: map[string]string{"X-Request-Id": "req_legacy_only"},
+			want:    "req_legacy_only",
+		},
+		{
+			name: "canonical wins over legacy",
+			headers: map[string]string{
+				"Request-Id":   "req_canonical_wins",
+				"X-Request-Id": "req_legacy_ignored",
+			},
+			want: "req_canonical_wins",
+		},
+		{
+			name: "blank canonical falls back to legacy",
+			headers: map[string]string{
+				"Request-Id":   "   ",
+				"X-Request-Id": "req_blank_fallback",
+			},
+			want: "req_blank_fallback",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("content-type", "application/json")
+				for name, value := range test.headers {
+					w.Header().Set(name, value)
+				}
+				_, _ = w.Write([]byte(`{"tables":[]}`))
+			}))
+			defer server.Close()
+			client, err := NewClient(ClientConfig{
+				BaseURL:     server.URL,
+				APIKey:      "key",
+				WorkspaceID: testWorkspaceID,
+			})
+			if err != nil {
+				t.Fatalf("new client: %v", err)
+			}
+			_, requestID, err := client.Ingest.ListTables(context.Background(), &ingestv1.ListTablesRequest{})
+			if err != nil {
+				t.Fatalf("list tables: %v", err)
+			}
+			if requestID != test.want {
+				t.Fatalf("requestID = %q, want %q", requestID, test.want)
+			}
+		})
 	}
 }
 

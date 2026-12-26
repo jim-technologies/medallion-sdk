@@ -35,6 +35,7 @@ describe("shared transport through the ingest RPCs", () => {
     expect(headers.get("medallion-api-key")).toBeNull();
     expect(headers.get("x-medallion-api-key")).toBeNull();
     expect(headers.get("medallion-workspace-id")).toBe(WORKSPACE_ID);
+    expect(headers.get("x-medallion-workspace-id")).toBe(WORKSPACE_ID);
     expect(headers.get("connect-timeout-ms")).toBe("12345");
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("workspaceId");
 

@@ -154,7 +154,9 @@ describe("CloudEventsPublisher", () => {
     const headers = init?.headers as Headers;
     expect(headers.get("idempotency-key")).toBe(first.idempotencyKey);
     expect(headers.get("medallion-api-key")).toBe("scoped_example_key");
+    expect(headers.get("x-medallion-api-key")).toBe("scoped_example_key");
     expect(headers.get("medallion-workspace-id")).toBe(WORKSPACE_ID);
+    expect(headers.get("x-medallion-workspace-id")).toBe(WORKSPACE_ID);
 
     const body = requestBody(init);
     expect(body.table).toBe("tables/cloudevents_audit");

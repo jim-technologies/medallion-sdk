@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .errors import MedallionError
-from .request import _RequestClient
+from .request import _first_header, _RequestClient
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from temporaless.connectstore import ConnectQueryStore, ConnectStore
@@ -175,6 +175,14 @@ class _MedallionIdentity:
                 del ctx.request_headers[existing]
         for name, value in self._headers.items():
             ctx.request_headers[name] = value
+        request_id = _first_header(ctx.request_headers, "request-id", "x-request-id")
+        if request_id is not None:
+            normalized = request_id.strip()
+            for existing in list(ctx.request_headers):
+                if str(existing).lower() in {"request-id", "x-request-id"}:
+                    del ctx.request_headers[existing]
+            ctx.request_headers["Request-Id"] = normalized
+            ctx.request_headers["X-Request-Id"] = normalized
         return await call_next(request, ctx)
 
 

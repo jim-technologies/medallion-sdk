@@ -78,8 +78,8 @@ func TestTracingCannotOverrideProtectedRequestHeaders(t *testing.T) {
 		"Medallion-Api-Key":         "service-key",
 		"Medallion-Workspace-Id":    "ws_01jz9q5g6rsf7r5ar4rah1b2c3",
 		"X-Forbidden-Scope":         "",
-		"X-Medallion-API-Key":       "",
-		"X-Medallion-Workspace-Id":  "",
+		"X-Medallion-Api-Key":       "service-key",
+		"X-Medallion-Workspace-Id":  "ws_01jz9q5g6rsf7r5ar4rah1b2c3",
 		"X-Medallion-Trace-Fixture": "",
 	} {
 		if got := request.Header.Get(name); got != want {

@@ -134,7 +134,14 @@ class TableAppendTests(unittest.TestCase):
             request = server.requests[0]
             self.assertEqual(request["path"], f"{INGEST_SERVICE}/AppendRows")
             self.assertRegex(request["headers"]["Idempotency-Key"], UUID_TEXT)
+            self.assertEqual(request["headers"]["Medallion-Api-Key"], "fixture-api-key")
+            self.assertEqual(
+                request["headers"]["X-Medallion-Api-Key"], "fixture-api-key"
+            )
             self.assertEqual(request["headers"]["Medallion-Workspace-Id"], WORKSPACE_ID)
+            self.assertEqual(
+                request["headers"]["X-Medallion-Workspace-Id"], WORKSPACE_ID
+            )
             self.assertEqual(request["body"]["table"], "tables/events")
             # request_id is the field the contract deduplicates on.
             self.assertEqual(request["body"]["requestId"], result.idempotency_key)

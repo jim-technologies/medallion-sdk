@@ -82,6 +82,13 @@ describe("tables.append", () => {
     const headers = init?.headers as Headers;
     expect(headers.get("idempotency-key")).toMatch(UUID_TEXT);
     expect(headers.get("medallion-api-key")).toBe("scoped_api_key");
+    expect(headers.get("x-medallion-api-key")).toBe("scoped_api_key");
+    expect(headers.get("medallion-workspace-id")).toBe(
+      "ws_01jz9q5g6rsf7r5ar4rah1b2c3",
+    );
+    expect(headers.get("x-medallion-workspace-id")).toBe(
+      "ws_01jz9q5g6rsf7r5ar4rah1b2c3",
+    );
     const body = requestBody(init);
     expect(body.table).toBe("tables/events");
     // The contract deduplicates on request_id, so the batch key is stamped

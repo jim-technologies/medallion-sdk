@@ -118,7 +118,13 @@ class WorkflowsFactoryTests(unittest.TestCase):
             request = server.requests[0]
             self.assertEqual(request["path"], f"{STORE_PATH}/GetStoreCapabilities")
             self.assertEqual(request["headers"]["medallion-api-key"], "fixture-api-key")
+            self.assertEqual(
+                request["headers"]["x-medallion-api-key"], "fixture-api-key"
+            )
             self.assertEqual(request["headers"]["medallion-workspace-id"], WORKSPACE_ID)
+            self.assertEqual(
+                request["headers"]["x-medallion-workspace-id"], WORKSPACE_ID
+            )
             self.assertNotIn("authorization", request["headers"])
 
     def test_query_store_reaches_the_index_service_with_the_same_identity(self) -> None:
@@ -136,7 +142,13 @@ class WorkflowsFactoryTests(unittest.TestCase):
             request = server.requests[0]
             self.assertEqual(request["path"], f"{QUERY_PATH}/ListWorkflows")
             self.assertEqual(request["headers"]["medallion-api-key"], "fixture-api-key")
+            self.assertEqual(
+                request["headers"]["x-medallion-api-key"], "fixture-api-key"
+            )
             self.assertEqual(request["headers"]["medallion-workspace-id"], WORKSPACE_ID)
+            self.assertEqual(
+                request["headers"]["x-medallion-workspace-id"], WORKSPACE_ID
+            )
 
     def test_access_token_rides_as_a_bearer_credential(self) -> None:
         with StorageServer(_capabilities()) as server:
@@ -145,6 +157,8 @@ class WorkflowsFactoryTests(unittest.TestCase):
 
             headers = server.requests[0]["headers"]
             self.assertEqual(headers["authorization"], "Bearer fixture-jwt")
+            self.assertEqual(headers["medallion-workspace-id"], WORKSPACE_ID)
+            self.assertEqual(headers["x-medallion-workspace-id"], WORKSPACE_ID)
             self.assertNotIn("medallion-api-key", headers)
             self.assertNotIn("x-medallion-api-key", headers)
 
@@ -167,11 +181,49 @@ class WorkflowsFactoryTests(unittest.TestCase):
 
             headers = server.requests[0]["headers"]
             self.assertEqual(headers["medallion-workspace-id"], WORKSPACE_ID)
+            self.assertEqual(headers["x-medallion-workspace-id"], WORKSPACE_ID)
             self.assertEqual(headers["medallion-api-key"], "fixture-api-key")
-            self.assertNotIn("x-medallion-workspace-id", headers)
-            self.assertNotIn("x-medallion-api-key", headers)
+            self.assertEqual(headers["x-medallion-api-key"], "fixture-api-key")
             # A caller interceptor still contributes everything else.
             self.assertEqual(headers["x-caller-trace"], "kept")
+
+    def test_caller_interceptor_request_id_is_dual_sent(self) -> None:
+        cases = (
+            ("canonical_only", {"Request-Id": "req_wf_canonical"}, "req_wf_canonical"),
+            ("legacy_only", {"X-Request-Id": "req_wf_legacy"}, "req_wf_legacy"),
+            (
+                "canonical_wins",
+                {
+                    "Request-Id": "req_wf_preferred",
+                    "X-Request-Id": "req_wf_discarded",
+                },
+                "req_wf_preferred",
+            ),
+        )
+        for name, injected, expected in cases:
+            with self.subTest(case=name):
+
+                class RequestIdInjector:
+                    def __init__(self, pairs: dict[str, str]) -> None:
+                        self._pairs = pairs
+
+                    async def intercept_unary(
+                        self, call_next: Any, request: Any, ctx: Any
+                    ) -> Any:
+                        for key, value in self._pairs.items():
+                            ctx.request_headers[key] = value
+                        return await call_next(request, ctx)
+
+                with StorageServer(_capabilities()) as server:
+                    client = _client(server)
+                    store = client.workflows.store(
+                        interceptors=[RequestIdInjector(injected)]
+                    )
+                    asyncio.run(store.claim_capability())
+
+                    headers = server.requests[0]["headers"]
+                    self.assertEqual(headers["request-id"], expected)
+                    self.assertEqual(headers["x-request-id"], expected)
 
     def test_workflows_client_is_exposed_next_to_the_other_surfaces(self) -> None:
         with StorageServer(_capabilities()) as server:

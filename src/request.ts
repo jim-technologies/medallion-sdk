@@ -437,6 +437,11 @@ export class RequestClient {
     }
   }
 
+  // During the RFC 6648 header transition, dual-send both canonical and legacy
+  // names with identical values. Rollout order: every receiving server must be
+  // deployed with dual-header acceptance before any dual-sending client is
+  // released, and legacy headers may be removed only after every live server
+  // is confirmed dual-accept.
   private defaultHeaders(
     options: Pick<
       JsonRequestOptions,
@@ -466,6 +471,12 @@ export class RequestClient {
         this.#credential.value,
         "credential",
       );
+      setValidatedHeader(
+        headers,
+        "X-Medallion-Api-Key",
+        this.#credential.value,
+        "credential",
+      );
     }
 
     setValidatedHeader(
@@ -474,6 +485,19 @@ export class RequestClient {
       this.#workspaceId,
       "workspaceId",
     );
+    setValidatedHeader(
+      headers,
+      "X-Medallion-Workspace-Id",
+      this.#workspaceId,
+      "workspaceId",
+    );
+    const requestId =
+      nonBlank(headers.get("request-id") ?? undefined) ??
+      nonBlank(headers.get("x-request-id") ?? undefined);
+    if (requestId !== undefined) {
+      setValidatedHeader(headers, "Request-Id", requestId, "requestId");
+      setValidatedHeader(headers, "X-Request-Id", requestId, "requestId");
+    }
     if (options.idempotencyKey !== undefined) {
       setValidatedHeader(
         headers,
@@ -767,10 +791,9 @@ function readRequestId(
   redactions: readonly string[],
 ): string | undefined {
   let value =
-    headers.get("request-id") ??
-    headers.get("x-request-id") ??
-    headers.get("x-correlation-id") ??
-    undefined;
+    nonBlank(headers.get("request-id") ?? undefined) ??
+    nonBlank(headers.get("x-request-id") ?? undefined) ??
+    nonBlank(headers.get("x-correlation-id") ?? undefined);
   if (value === undefined) return undefined;
   for (const secret of redactions) {
     if (secret.length > 0) value = value.split(secret).join("[REDACTED]");

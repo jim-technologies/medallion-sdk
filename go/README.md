@@ -31,8 +31,9 @@ optional dependencies, and a nested module would need its own tag, which this
 repository's single-root-tag release model does not allow.
 
 A Go application that wants Medallion as a durable backend therefore depends
-on Temporaless directly and adds the two canonical RFC 6648 Medallion identity
-headers with a standard ConnectRPC interceptor:
+on Temporaless directly and attaches the Medallion identity headers (dual-sending
+both canonical RFC 6648 and legacy `X-` names during the transition window) with
+a standard ConnectRPC interceptor:
 
 ```go
 import (
@@ -46,7 +47,9 @@ func medallionIdentity(apiKey, workspaceID string) connect.Interceptor {
 	return connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			req.Header().Set("Medallion-Api-Key", apiKey)
+			req.Header().Set("X-Medallion-Api-Key", apiKey)
 			req.Header().Set("Medallion-Workspace-Id", workspaceID)
+			req.Header().Set("X-Medallion-Workspace-Id", workspaceID)
 			return next(ctx, req)
 		}
 	})
@@ -114,11 +117,15 @@ if err != nil {
 ```
 
 For JWT authentication, set `AccessToken` instead of `APIKey`. Ingest workspace
-identity is carried only in the canonical RFC 6648 `Medallion-Workspace-Id`
-header, and response correlation reads canonical `Request-Id` first with
-`X-Request-Id` fallback. For CNCF CloudEvents v1.0 event publishing with
-secret hygiene and W3C `traceparent` validation, use
-`medallion.NewCloudEventsPublisher`.
+identity is dual-sent in both canonical RFC 6648 `Medallion-Workspace-Id` and
+legacy `X-Medallion-Workspace-Id` headers during the transition window (with
+identical values; API-key auth likewise dual-sends `Medallion-Api-Key` and
+`X-Medallion-Api-Key`), and response correlation reads canonical `Request-Id`
+first with `X-Request-Id` fallback. All receiving servers must be deployed with
+dual-header acceptance before any dual-sending client ships, and legacy headers
+may be removed only after every live server is confirmed dual-accept. For CNCF
+CloudEvents v1.0 event publishing with secret hygiene and W3C `traceparent`
+validation, use `medallion.NewCloudEventsPublisher`.
 
 ## Delivery semantics
 

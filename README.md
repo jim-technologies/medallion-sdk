@@ -102,15 +102,20 @@ const medallion = new MedallionClient({
 });
 ```
 
-The SDK sends the API key only as the canonical RFC 6648 header
-`Medallion-Api-Key` and the configured workspace only as
-`Medallion-Workspace-Id` (servers may also accept legacy `X-Medallion-API-Key`
-/ `X-Medallion-Workspace-Id` during overlap; the SDK blocks caller override of
-both canonical and legacy spellings). Response correlation IDs read canonical
-`Request-Id` first, with `X-Request-Id` fallback. A bearer `accessToken` is
-also supported for an authorized server-side flow; configure exactly one of
-`apiKey` or `accessToken`. The SDK does not acquire or refresh tokens.
-Workspace identity comes only from the verified transport on the ingest
+During the RFC 6648 header transition, the SDK dual-sends both the canonical
+unprefixed header and its legacy `X-` counterpart with identical values:
+`Medallion-Api-Key` and `X-Medallion-Api-Key` for API-key auth,
+`Medallion-Workspace-Id` and `X-Medallion-Workspace-Id` for workspace scope,
+and `Request-Id` and `X-Request-Id` whenever a request ID header is sent.
+The SDK blocks caller and trace-propagator overrides of both canonical and
+legacy identity header spellings, and reads response correlation IDs from
+canonical `Request-Id` first with `X-Request-Id` fallback. Rollout order:
+all receiving servers must be deployed with dual-header acceptance before any
+dual-sending SDK or client release is shipped, and legacy headers may be
+removed only after every live server is confirmed dual-accept. A bearer
+`accessToken` is also supported for an authorized server-side flow; configure
+exactly one of `apiKey` or `accessToken`. The SDK does not acquire or refresh
+tokens. Workspace identity comes only from the verified transport on the ingest
 surface: no ingest request body carries a workspace field.
 
 The base URL must be the Medallion API HTTPS origin with no path, credentials,
