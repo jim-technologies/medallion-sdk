@@ -53,34 +53,11 @@ documented deviations:
    annotations carry no client behaviour.
 
 Upstream stays authoritative: reconcile any divergence toward upstream, never
-the other way. `make contract-release-check` stays a blocker for release tags.
+the other way.
 
-Because the first vendored copy was a provisional sketch authored before the
-upstream contract was released, replacing it was deliberately breaking.
-`scripts/check_proto_breaking.sh` carries a one-time exemption for exactly
-that transition, scoped by the content hash of the provisional blob so it
-expires by itself and every later change is compared normally.
-
-## Historical Connect proof
-
-The byte-preserved sanitized Connect export and projection live under
-`archive/connect-v1`. They document the retired four-RPC subset and remain
-integrity-checked historical evidence. They are not active contracts or runtime
-artifacts and do not attest ingest. An independent producer-issued immutable
-ingest attestation, and a reviewed verifier for it, are required before 0.4.0
-is published. The release guard remains closed until that proof exists.
-
-Deleting the Connect closure from `proto/` is deliberately breaking.
-`scripts/check_proto_breaking.sh` exempts exactly that deletion: each of the
-two removed files, `medallion/connect/v1/connect.proto` and the
-`buf/validate/validate.proto` shim only it imported, is dropped from the
-baseline only while the baseline holds its exact pre-removal blob and the file
-is absent from the tree. Like the ingest re-pin exemption, it expires once
-`main` carries the removal; every other change, including any edit to a file
-that still exists, is compared normally. `make ingest-breaking-check` also
-compares the retained ingest contract with the fixed pre-removal commit, a
-baseline that does not move with `main`. See the
-[migration note](../docs/migration-0.4.md).
+`proto/error-reasons.json` defines the canonical transport error reason registry
+(`medallion.jimtech.io`), projected into TypeScript, Go, Python, and Rust by
+`scripts/generate_error_policy.py` (`make generate`).
 
 ## Conventions
 

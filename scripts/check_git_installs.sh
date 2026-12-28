@@ -112,10 +112,6 @@ for ref in "$sha" "$tag"; do
         echo "Go module archive has unexpected contract directories: ${contract_directories[*]}" >&2
         exit 1
       fi
-      if [[ ! -d "$sdk_module_dir/archive/connect-v1/export" ]]; then
-        echo "Go module archive is missing the historical Connect proof" >&2
-        exit 1
-      fi
       mapfile -t descriptors < <(
         find "$sdk_module_dir/proto" -maxdepth 1 -type f \
           -name '*.descriptor.binpb' -printf '%f\n' | sort
@@ -126,9 +122,6 @@ for ref in "$sha" "$tag"; do
       fi
       python3 "$root/scripts/check_package_artifacts.py" \
         --scan-tree "$sdk_module_dir"
-      python3 "$root/scripts/check_package_artifacts.py" \
-        --check-contract-tree \
-        "$sdk_module_dir/archive/connect-v1/export"
     )
 
     echo "==> Python"

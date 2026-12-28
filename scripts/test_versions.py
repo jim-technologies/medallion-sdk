@@ -35,6 +35,11 @@ FIXTURE_FILES = (
     "python/src/medallion/py.typed",
     "python/src/medallion/workflows.py",
     "python/uv.lock",
+    "rust/Cargo.toml",
+    "rust/Cargo.lock",
+    "rust/LICENSE",
+    "rust/NOTICE",
+    "rust/README.md",
     "scripts/check_versions.py",
     "scripts/release",
     "scripts/set_version.py",
@@ -66,6 +71,8 @@ VERSION_MIRRORS = (
     "package.json",
     "python/pyproject.toml",
     "python/uv.lock",
+    "rust/Cargo.toml",
+    "rust/Cargo.lock",
 )
 
 
@@ -198,6 +205,12 @@ class VersionScriptsTest(unittest.TestCase):
         )
         self.assertIn(
             'version = "0.2.3"', (self.fixture / "python/uv.lock").read_text()
+        )
+        self.assertIn(
+            'version = "0.2.3"', (self.fixture / "rust/Cargo.toml").read_text()
+        )
+        self.assertIn(
+            'version = "0.2.3"', (self.fixture / "rust/Cargo.lock").read_text()
         )
 
         tagged = self.run_script(

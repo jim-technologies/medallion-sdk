@@ -23,12 +23,6 @@ Medallion is also a durable-execution backend: `medallion.workflows` hands a
 Temporaless workflow runtime a storage client bound to your workspace. See
 [Durable execution](#durable-execution).
 
-The older `medallion.connect.v1` CDC/audit clients are removed from every
-language in 0.4.0, which is not tagged yet; `v0.3.1` still carries them. This
-SDK change does not disable those RPCs on the server. New and migrated
-integrations land data through tables; see the
-[migration note](docs/migration-0.4.md).
-
 ## Boundaries
 
 - **Server-side only.** Customer code must run on a trusted server. Never put
@@ -53,8 +47,8 @@ All language SDKs use the repository-root [`VERSION`](./VERSION) and the same
 Git tag. They are installed from Git only; this project is not published to
 npm, PyPI, or another language registry.
 
-Release tags use `vX.Y.Z` and must match `VERSION` for TypeScript, Go, and
-Python. Repository development is pinned to Go 1.27.4, pnpm 12.9.0, and
+Release tags use `vX.Y.Z` and must match `VERSION` for TypeScript, Go, Python,
+and Rust. Repository development is pinned to Go 1.27.4, Rust 1.99.1, pnpm 12.9.0, and
 invariantprotocol v0.16.8 (commit
 `79ead8726b4d79ee7c024b85441daf6f46851830`).
 
@@ -69,8 +63,9 @@ consumer's `allowBuilds` lists that exact source
 dependency trips `blockExoticSubdeps` (`ERR_PNPM_EXOTIC_SUBDEP`). Install with
 npm until the TypeScript package installs from Git prebuilt.
 
-Go and Python installation commands are documented in
-[`go/README.md`](./go/README.md) and [`python/README.md`](./python/README.md).
+Go, Python, and Rust installation commands are documented in
+[`go/README.md`](./go/README.md), [`python/README.md`](./python/README.md), and
+[`rust/README.md`](./rust/README.md).
 Pin a release tag or immutable commit rather than a branch.
 
 Python consumers upgrading from versions that bundled `buf.validate` must
@@ -298,8 +293,8 @@ frame = client.tables.query(
 ```
 
 TypeScript has full base parity (append, query, table management); its
-dataframe conveniences follow when a real consumer needs them. Go ships
-generated bindings plus a deliberately thin client.
+dataframe conveniences follow when a real consumer needs them. Go and Rust ship
+typed clients for the seven canonical `medallion.ingest.v1` RPCs.
 
 ## Structured errors and retries
 
@@ -355,8 +350,7 @@ never attached.
 Use Flox for generation and verification:
 
 ```bash
-flox activate -- make contract-sync
-flox activate -- make contract-check
+flox activate -- make generate
 flox activate -- make validate
 flox activate -- make git-install-check
 flox activate -- make audit
@@ -364,5 +358,4 @@ flox activate -- make audit
 
 The vendored contracts permit normal offline checks. The ingest contract
 tracks the released upstream contract, with three documented deviations
-recorded in [`proto/README.md`](./proto/README.md); release validation
-additionally requires the immutable release attestation.
+recorded in [`proto/README.md`](./proto/README.md).

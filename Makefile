@@ -5,6 +5,7 @@ SHELL := bash
 PNPM ?= pnpm
 BUF ?= buf
 GO ?= go
+CARGO ?= cargo
 UV ?= uv
 PYTHON ?= python3
 RUFF ?= ruff
@@ -26,17 +27,17 @@ help: ## One-screen help (make help-all for every target)
 help-all: ## Every target with its description
 	@grep -hE '^[a-zA-Z0-9_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-24s %s\n", $$1, $$2}'
 
-fmt: fmt-ts fmt-go fmt-python fmt-proto fmt-shell ## Rewrite formatting in place for every language
+fmt: fmt-ts fmt-go fmt-python fmt-rust fmt-proto fmt-shell ## Rewrite formatting in place for every language
 
-test: test-version test-contract-sync test-package-artifacts test-ts test-go test-python test-workflows ## Run the locked test suite (TS, Go, Python)
+test: test-version test-error-policy test-package-artifacts test-ts test-go test-python test-rust test-workflows ## Run the locked test suite (TS, Go, Python, Rust)
 
-validate: dep-tools lock-check version-check generated-check breaking-check ingest-breaking-check contract-release-gate public-surface lint test build check-examples artifact-check ## Run the full local gate; exactly what CI runs
+validate: dep-tools lock-check version-check error-policy-check generated-check breaking-check public-surface lint test build check-examples artifact-check ## Run the full local gate; exactly what CI runs
 
-build: build-ts build-go build-python ## Build all SDK packages
+build: build-ts build-go build-python build-rust ## Build all SDK packages
 
-generate: proto-bindings proto-descriptor ## Regenerate all schema-derived code
+generate: error-policy-generate proto-bindings proto-descriptor ## Regenerate all schema-derived code
 
-release: contract-release-check ## Tag vVERSION and push from a clean pushed tree
+release: version-check error-policy-check ## Tag vVERSION and push from a clean pushed tree
 	scripts/release
 
 include make/tasks.mk

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Check the runnable TypeScript, Go, and Python quickstarts against the built
-# SDKs: type-check, format-check, vet, lint, and byte-compile.
+# Check the runnable TypeScript, Go, Python, and Rust quickstarts against the
+# built SDKs: type-check, format-check, vet, lint, and compile.
 
 set -euo pipefail
 
@@ -20,3 +20,5 @@ go vet ./examples/
 
 ruff check --no-cache --config 'lint.isort.known-first-party = ["medallion"]' examples
 PYTHONDONTWRITEBYTECODE=1 python3 -m compileall -q examples
+
+cargo check --manifest-path rust/Cargo.toml --locked --examples

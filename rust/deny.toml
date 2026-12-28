@@ -1,0 +1,9 @@
+# `cargo deny --locked check advisories sources`, run by `make audit-rust`.
+
+[advisories]
+unsound = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = []

@@ -15,22 +15,8 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON_ROOT = ROOT / "python"
-EXTERNAL_CONTRACT_ROOT = Path("archive/connect-v1/export")
-MINIMAL_CONTRACT_FILES = frozenset(
-    {
-        "bundle.json",
-        "bundle.sha256",
-        "conformance/external-sdk-ingestion.json",
-        "conformance/schemas/fixture-document.schema.json",
-        "connect-idempotency-policy.json",
-        "descriptor.binpb",
-        "error-reasons.json",
-        "external_ingestion_sdk_v1.json",
-        "release-attestation.json",
-        "schemas/error-reasons.schema.json",
-        "schemas/external-ingestion-sdk-v1.schema.json",
-    }
-)
+RUST_ROOT = ROOT / "rust"
+ERROR_REASONS_REGISTRY = Path("proto/error-reasons.json")
 
 # Construct private implementation tokens so this boundary checker can itself be
 # shipped in the root Go module without placing those tokens in the public tree.
@@ -106,6 +92,15 @@ TYPESCRIPT_INGESTION_METHODS = (
     b"appendRows(",
     b"runQuery(",
     b"getQueryResults(",
+)
+RUST_INGESTION_METHODS = (
+    b"pub async fn create_table(",
+    b"pub async fn get_table(",
+    b"pub async fn list_tables(",
+    b"pub async fn update_table(",
+    b"pub async fn append_rows(",
+    b"pub async fn run_query(",
+    b"pub async fn get_query_results(",
 )
 PYTHON_INGESTION_METHODS = (
     b"def create_table(",
@@ -251,27 +246,12 @@ def scan_distribution_tree(root: Path, artifact: str) -> None:
             )
 
 
-def check_minimal_contract_tree(contract_root: Path, artifact: str) -> None:
-    if not contract_root.is_dir():
-        fail(f"{artifact} is missing")
-    contract_files = {
-        path.relative_to(contract_root).as_posix()
-        for path in contract_root.rglob("*")
-        if path.is_file()
-    }
-    require_exact_files(
-        contract_files,
-        set(MINIMAL_CONTRACT_FILES),
-        artifact,
-    )
-    scan_distribution_tree(contract_root, artifact)
-
-
 def check_dependency_and_ci_boundaries(
     root: Path = ROOT,
     python_root: Path | None = None,
 ) -> None:
     python_root = root / "python" if python_root is None else python_root
+    rust_root = root / "rust"
     files = {
         root / "Makefile",
         root / "buf.gen.yaml",
@@ -283,6 +263,9 @@ def check_dependency_and_ci_boundaries(
         root / "pnpm-workspace.yaml",
         python_root / "pyproject.toml",
         python_root / "uv.lock",
+        rust_root / "Cargo.toml",
+        rust_root / "Cargo.lock",
+        rust_root / "deny.toml",
     }
     for configuration_root in (root / ".github", root / ".flox"):
         files.update(
@@ -491,9 +474,11 @@ def check_go() -> None:
         set(),
         "Go Git package contract directories",
     )
-    check_minimal_contract_tree(
-        ROOT / EXTERNAL_CONTRACT_ROOT,
-        "Go Git package external-ingestion contract",
+    if not (ROOT / ERROR_REASONS_REGISTRY).is_file():
+        fail(f"missing {ERROR_REASONS_REGISTRY}")
+    reject_private_implementation_references(
+        (ROOT / ERROR_REASONS_REGISTRY).read_bytes(),
+        str(ERROR_REASONS_REGISTRY),
     )
 
     go_runtime_sources = [
@@ -702,25 +687,55 @@ def check_python(version: str) -> None:
             fail("direct wheel differs from the wheel rebuilt through the sdist")
 
 
+def check_rust() -> None:
+    license_bytes = (ROOT / "LICENSE").read_bytes()
+    notice_bytes = (ROOT / "NOTICE").read_bytes()
+    if (RUST_ROOT / "LICENSE").read_bytes() != license_bytes:
+        fail("rust/LICENSE is not byte-identical to root LICENSE")
+    if (RUST_ROOT / "NOTICE").read_bytes() != notice_bytes:
+        fail("rust/NOTICE is not byte-identical to root NOTICE")
+
+    rust_sources = sorted((RUST_ROOT / "src").rglob("*.rs"))
+    if not rust_sources:
+        fail("Rust SDK has no source files under rust/src/")
+    for source in rust_sources:
+        payload = source.read_bytes()
+        label = f"Rust SDK {source.relative_to(ROOT)}"
+        reject_private_implementation_references(payload, label)
+        reject_forbidden_ingestion_symbols(payload, label)
+        reject_active_legacy_scope(payload, label)
+
+    ingest_payload = (RUST_ROOT / "src/ingest.rs").read_bytes()
+    require_ingestion_symbols(
+        ingest_payload,
+        RUST_INGESTION_METHODS,
+        "Rust SDK rust/src/ingest.rs",
+    )
+    require_exact_rpc_methods(
+        ingest_payload,
+        rb"^    pub async fn ([a-z][a-z0-9_]*)\(",
+        {
+            "create_table",
+            "get_table",
+            "list_tables",
+            "update_table",
+            "append_rows",
+            "run_query",
+            "get_query_results",
+        },
+        "Rust IngestClient methods",
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
     try:
         if arguments:
-            if len(arguments) != 2 or arguments[0] not in {
-                "--check-contract-tree",
-                "--scan-tree",
-            }:
-                fail(
-                    "usage: check_package_artifacts.py "
-                    "[--scan-tree PATH | --check-contract-tree PATH]"
-                )
+            if len(arguments) != 2 or arguments[0] != "--scan-tree":
+                fail("usage: check_package_artifacts.py [--scan-tree PATH]")
             target = Path(arguments[1])
-            if arguments[0] == "--scan-tree":
-                scan_distribution_tree(target, "distribution tree")
-                print("Distribution tree contains no private implementation references")
-            else:
-                check_minimal_contract_tree(target, "minimal contract tree")
-                print("Minimal external-ingestion contract inventory passed")
+            scan_distribution_tree(target, "distribution tree")
+            print("Distribution tree contains no private implementation references")
             return 0
 
         version = (ROOT / "VERSION").read_text().strip()
@@ -728,6 +743,7 @@ def main(argv: list[str] | None = None) -> int:
         check_npm()
         check_go()
         check_python(version)
+        check_rust()
     except (
         AssertionError,
         OSError,
@@ -737,7 +753,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"package artifact check failed: {error}", file=sys.stderr)
         return 1
     print(
-        "Closed npm, Go, Python wheel, and Python sdist boundaries contain "
+        "Closed npm, Go, Python wheel/sdist, and Rust crate boundaries contain "
         "only the required ingestion runtime, contract, metadata, and licenses"
     )
     return 0

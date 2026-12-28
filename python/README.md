@@ -5,10 +5,7 @@ This server-side SDK gets data into and out of Medallion. Its main surface is
 batch appends (including polars DataFrames), and read-back SQL queries in the
 declared ClickHouse dialect with results collected straight into polars.
 
-The deprecated CDC/audit publishing clients and their generated contract
-subset are removed in 0.4.0, which is not tagged yet; `v0.3.1` still carries
-them. See the [migration note](../docs/migration-0.4.md). Provisioning remains
-a control-plane operation and is absent here.
+Provisioning remains a control-plane operation and is absent here.
 
 Install the SDK directly from Git (add the `polars` extra for the dataframe
 conveniences):

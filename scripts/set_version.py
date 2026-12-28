@@ -68,6 +68,28 @@ def update_uv_lock(path: Path, version: str) -> None:
     write_text(path, "".join(updated_blocks))
 
 
+def update_cargo_lock(path: Path, version: str) -> None:
+    blocks = re.split(r"(?=^\[\[package\]\]$)", path.read_text(), flags=re.MULTILINE)
+    updated_blocks: list[str] = []
+    found = 0
+
+    for block in blocks:
+        name = re.search(r'^name = "([^"]+)"$', block, re.MULTILINE)
+        if name is not None and name.group(1) == "medallion-sdk":
+            block = replace_once(
+                block,
+                r'^version = "[0-9]+\.[0-9]+\.[0-9]+"$',
+                f'version = "{version}"',
+                path,
+            )
+            found += 1
+        updated_blocks.append(block)
+
+    if found != 1:
+        raise ValueError(f"{path} contained {found} medallion-sdk packages; expected 1")
+    write_text(path, "".join(updated_blocks))
+
+
 def main() -> int:
     if len(sys.argv) != 2 or check_versions.SEMVER.fullmatch(sys.argv[1]) is None:
         print(
@@ -99,6 +121,16 @@ def main() -> int:
     write_text(pyproject_path, pyproject)
 
     update_uv_lock(ROOT / "python/uv.lock", version)
+
+    cargo_toml_path = ROOT / "rust/Cargo.toml"
+    cargo_toml = replace_once(
+        cargo_toml_path.read_text(),
+        r'^version = "[0-9]+\.[0-9]+\.[0-9]+"$',
+        f'version = "{version}"',
+        cargo_toml_path,
+    )
+    write_text(cargo_toml_path, cargo_toml)
+    update_cargo_lock(ROOT / "rust/Cargo.lock", version)
 
     return check_versions.main()
 

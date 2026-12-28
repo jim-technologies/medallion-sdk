@@ -1,0 +1,20 @@
+[package]
+name = "medallion-sdk"
+version = "0.4.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Server-side Rust SDK for the Medallion tabular ingest and query API (medallion.ingest.v1)."
+publish = false
+
+[dependencies]
+base64 = "0.23.1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["time"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }

@@ -8,15 +8,14 @@ import unittest
 from pathlib import Path
 
 from check_package_artifacts import (
-    MINIMAL_CONTRACT_FILES,
     PYTHON_INGESTION_METHODS,
+    RUST_INGESTION_METHODS,
     TYPESCRIPT_INGESTION_METHODS,
     check_dependency_and_ci_boundaries,
-    check_minimal_contract_tree,
     expected_npm_files,
     npm_pack_description,
-    reject_forbidden_ingestion_symbols,
     reject_active_legacy_scope,
+    reject_forbidden_ingestion_symbols,
     reject_private_implementation_references,
     require_exact_files,
     require_exact_rpc_methods,
@@ -69,6 +68,11 @@ class IngestionArtifactBoundaryTest(unittest.TestCase):
         require_ingestion_symbols(
             b" ".join(PYTHON_INGESTION_METHODS),
             PYTHON_INGESTION_METHODS,
+            "fixture",
+        )
+        require_ingestion_symbols(
+            b" ".join(RUST_INGESTION_METHODS),
+            RUST_INGESTION_METHODS,
             "fixture",
         )
 
@@ -235,6 +239,9 @@ class PrivateImplementationBoundaryTest(unittest.TestCase):
                 "pnpm-workspace.yaml",
                 "python/pyproject.toml",
                 "python/uv.lock",
+                "rust/Cargo.toml",
+                "rust/Cargo.lock",
+                "rust/deny.toml",
             )
             for relative in required:
                 path = root / relative
@@ -262,19 +269,6 @@ class PrivateImplementationBoundaryTest(unittest.TestCase):
                 "private implementation reference",
             ):
                 scan_distribution_tree(root, "fixture")
-
-    def test_minimal_contract_tree_has_a_closed_inventory(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            for relative in MINIMAL_CONTRACT_FILES:
-                path = root / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("opaque public contract")
-            check_minimal_contract_tree(root, "fixture")
-
-            (root / "unrelated-profile.json").write_text("{}")
-            with self.assertRaisesRegex(AssertionError, "unexpected payload"):
-                check_minimal_contract_tree(root, "fixture")
 
     def test_exact_payload_rejects_missing_and_extra_files(self) -> None:
         require_exact_files({"runtime"}, {"runtime"}, "fixture")
@@ -308,4 +302,3 @@ class PrivateImplementationBoundaryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-    (check_minimal_contract_tree,)

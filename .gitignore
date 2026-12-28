@@ -15,6 +15,7 @@ python/.venv/
 *.test
 coverage.out
 go/coverage.out
+rust/target/
 
 .DS_Store
 *.log

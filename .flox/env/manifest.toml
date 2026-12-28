@@ -48,6 +48,16 @@ govulncheck = { pkg-path = "govulncheck", version = "1.10.0", pkg-group = "repo-
 # --exit-code` only passes when the active formatter reproduces them
 # byte-for-byte. Re-run the gate after every bump.
 buf = { pkg-path = "buf", version = "1.75.0", pkg-group = "buf" }
+clippy.pkg-path = "clippy"
+clippy.version = "1.99.1"
+cargo-deny.pkg-path = "cargo-deny"
+cargo-deny.version = "0.21.0"
+cargo.pkg-path = "cargo"
+cargo.version = "1.99.1"
+rustfmt.pkg-path = "rustfmt"
+rustfmt.version = "1.99.1"
+rustc.pkg-path = "rustc"
+rustc.version = "1.99.1"
 
 [vars]
 GOFLAGS = "-mod=readonly"

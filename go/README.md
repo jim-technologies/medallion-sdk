@@ -12,10 +12,7 @@ Python, or TypeScript tag namespaces. Pin a full Git commit SHA instead when a
 deployment requires commit-level immutability.
 
 The active Go surface is `medallion.ingest.v1`: seven generated table, append
-and query RPCs through `client.Ingest`. The deprecated CDC/audit clients, types
-and generated bindings are removed in 0.4.0, which is not tagged yet; see the
-[migration note](../docs/migration-0.4.md). The install command above names the
-newest tag, `v0.3.1`, whose older API still carries them.
+and query RPCs through `client.Ingest`.
 
 An operator provisions the immutable workspace, API key and API origin. The SDK
 does not provide administration or credential provisioning.

@@ -37,9 +37,9 @@ POSTCSS_VERSION = "8.5.31"
 # A concrete Git install of this repository: `medallion-sdk#vX.Y.Z`,
 # `medallion-sdk.git#vX.Y.Z`, `medallion-sdk.git@vX.Y.Z`, `medallion-sdk/go@vX.Y.Z`.
 INSTALL_TAG = re.compile(
-    r"medallion-sdk(?:\.git)?(?:/go)?[#@](v[0-9]+\.[0-9]+\.[0-9]+)\b"
+    r'(?:medallion-sdk(?:\.git)?(?:/go)?[#@]|medallion-sdk\.git",\s*tag\s*=\s*")(v[0-9]+\.[0-9]+\.[0-9]+)\b'
 )
-INSTALL_DOCS = ("README.md", "go/README.md", "python/README.md")
+INSTALL_DOCS = ("README.md", "go/README.md", "python/README.md", "rust/README.md")
 
 
 def read_json(path: str) -> dict[str, Any]:
@@ -212,6 +212,8 @@ def main() -> int:
     package = read_json("package.json")
     pyproject = read_toml("python/pyproject.toml")
     uv_lock = read_toml("python/uv.lock")
+    cargo_toml = read_toml("rust/Cargo.toml")
+    cargo_lock = read_toml("rust/Cargo.lock")
     flox_manifest = read_toml(".flox/env/manifest.toml")
     package_manager = package.get("packageManager")
     pnpm_match = (
@@ -434,13 +436,29 @@ def main() -> int:
         errors.append("python package must include src/medallion/py.typed")
     for license_file in ("LICENSE", "NOTICE"):
         root_license = ROOT / license_file
-        python_license = ROOT / "python" / license_file
-        if not python_license.is_file():
-            errors.append(f"python/{license_file} must be included for Git builds")
-        elif python_license.read_bytes() != root_license.read_bytes():
-            errors.append(
-                f"python/{license_file} must be byte-identical to {license_file}"
-            )
+        for subdir in ("python", "rust"):
+            sub_license = ROOT / subdir / license_file
+            if not sub_license.is_file():
+                errors.append(f"{subdir}/{license_file} must be included for Git builds")
+            elif sub_license.read_bytes() != root_license.read_bytes():
+                errors.append(
+                    f"{subdir}/{license_file} must be byte-identical to {license_file}"
+                )
+
+    cargo_pkg = cargo_toml.get("package", {})
+    if cargo_pkg.get("publish") is not False:
+        errors.append("rust/Cargo.toml must set publish = false for Git-only distribution")
+    cargo_lock_packages = [
+        item for item in cargo_lock.get("package", []) if item.get("name") == "medallion-sdk"
+    ]
+    if len(cargo_lock_packages) != 1:
+        errors.append(
+            "rust/Cargo.lock must contain exactly one medallion-sdk package; "
+            f"found {len(cargo_lock_packages)}"
+        )
+        cargo_lock_version: object = "<missing>"
+    else:
+        cargo_lock_version = cargo_lock_packages[0].get("version", "<missing>")
 
     medallion_packages = [
         item for item in uv_lock["package"] if item.get("name") == "medallion"
@@ -463,6 +481,8 @@ def main() -> int:
         "package.json": package.get("version", "<missing>"),
         "python/pyproject.toml": pyproject["project"].get("version", "<missing>"),
         "python/uv.lock": uv_version,
+        "rust/Cargo.toml": cargo_pkg.get("version", "<missing>"),
+        "rust/Cargo.lock": cargo_lock_version,
     }
     for source, actual in actual_versions.items():
         if actual != version:

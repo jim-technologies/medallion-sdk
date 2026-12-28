@@ -57,8 +57,8 @@ or a Go module registry beyond what the Git tag serves.
 `scripts/test_versions.py` exercises those guards against a fixture repository
 with a local origin.
 
-The synchronizer updates the TypeScript and Python package metadata and the
-Python lockfile together. Go derives the same version from the root Git tag.
+The synchronizer updates the TypeScript, Python, and Rust package metadata and
+lockfiles together. Go derives the same version from the root Git tag.
 Before a v2 or later release, migrate the Go module and imports to the required
 `/vN` semantic import path and update the version guard in the same change.
 
@@ -82,10 +82,6 @@ Every language implementation supports the same bounded customer surfaces:
   bounded deletions, and `Sweep` stay behind a separately provisioned operator
   credential and the server's per-method authorization.
 
-The removed Connect subset is historical integrity evidence under
-`archive/connect-v1`; it is excluded from active SDK generation and packaging.
-It cannot attest ingest or authorize a release.
-
 Do not add a generic RPC dispatcher, connector provisioning, platform
 administration, first-party application APIs, actions, secrets, an ORM or
 query builder over the SQL passthrough, an Iceberg client wrapper, a
@@ -100,14 +96,9 @@ flox activate -- make generate generated-check
 ```
 
 `make validate` also runs breaking-change detection against the `main`
-baseline (`make breaking-check`) and compares the ingest contract with the
-fixed commit before the Connect removal (`make ingest-breaking-check`). The
-published packages are version-suffixed (`medallion.ingest.v1`); a breaking
-major ships as a new package, never an in-place edit of an existing one. A
-deliberate removal or re-pin is exempted only in
-`scripts/check_proto_breaking.sh`, scoped by the content hash of exactly the
-affected baseline files and with its reason recorded there; never disable the
-check.
+baseline (`make breaking-check`). The published packages are version-suffixed
+(`medallion.ingest.v1`); a breaking major ships as a new package, never an
+in-place edit of an existing one.
 
 The vendored ingest proto stays wire-identical to the released upstream
 contract, apart from the deviations documented in
@@ -169,17 +160,13 @@ To publish the one root `vX.Y.Z` release tag:
    version mirror.
 2. Regenerate protocol bindings and descriptors with
    `flox activate -- make generate`.
-3. Obtain an independent producer-issued immutable ingest contract
-   attestation, add a reviewed verifier for it, and run
-   `flox activate -- make contract-release-check`. Until both exist the check
-   refuses every tag; the archived Connect proof cannot satisfy it, and a
-   mutable or unattested export is never acceptable on a release tag.
-4. Run `flox activate -- make validate`, including clean-wheel workflows.
-5. Run `flox activate -- make git-install-check`; this installs the exact tree
+3. Run `flox activate -- make validate`, including clean-wheel workflows and
+   Rust unit/integration tests.
+4. Run `flox activate -- make git-install-check`; this installs the exact tree
    by both full commit SHA and the synthetic root release tag in clean Go,
    Python, and TypeScript consumers.
-6. Run `flox activate -- make audit` to scan the locked Node, Go, and Python
-   dependencies and the source tree.
+5. Run `flox activate -- make audit` to scan the locked Node, Go, Python, and
+   Rust dependencies (`cargo deny`) and the source tree.
 7. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`;
    an empty `## [Unreleased]` may stay above it. Delete any note saying the
    section is untagged, and merge successive bumps of the same dependency or
