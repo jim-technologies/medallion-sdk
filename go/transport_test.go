@@ -901,3 +901,102 @@ func assertErrorCode(t *testing.T, err error, code string) {
 		t.Fatalf("error = %#v, want code %q", err, code)
 	}
 }
+
+func TestConnectWireParityForBearerTimeoutAndTerminalErrorInfo(t *testing.T) {
+	type recordedCall struct {
+		path    string
+		headers http.Header
+		body    string
+	}
+	var calls []recordedCall
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		calls = append(calls, recordedCall{
+			path:    r.URL.Path,
+			headers: r.Header.Clone(),
+			body:    string(raw),
+		})
+		w.Header().Set("content-type", "application/json")
+		w.Header().Set("x-request-id", fmt.Sprintf("req_wire_%d", len(calls)))
+		switch len(calls) {
+		case 1:
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			writeConnectError(t, w, "resource_exhausted", "BACKPRESSURE", map[string]string{"scope": "table"})
+		case 2:
+			_, _ = w.Write([]byte(`{"acceptedRows":"1"}`))
+		case 3:
+			w.WriteHeader(http.StatusServiceUnavailable)
+			writeConnectError(t, w, "invalid_argument", "WORKSPACE_SELECTOR_CONFLICT", nil)
+		default:
+			w.WriteHeader(http.StatusServiceUnavailable)
+			writeConnectError(t, w, "failed_precondition", "CAPABILITY_UNAVAILABLE", nil)
+		}
+	}))
+	defer server.Close()
+
+	client, err := NewClient(ClientConfig{
+		BaseURL:     server.URL,
+		AccessToken: "jwt-wire-parity",
+		WorkspaceID: testWorkspaceID,
+		Timeout:     2 * time.Second,
+		Retry: RetryConfig{
+			MaxAttempts:    3,
+			InitialBackoff: time.Millisecond,
+			MaxBackoff:     time.Millisecond,
+		},
+	})
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+
+	ctx := WithIngestIdempotencyKey(context.Background(), "wire-parity-key-1")
+	resp, reqID, err := client.Ingest.AppendRows(ctx, &ingestv1.AppendRowsRequest{
+		Table: "tables/events",
+		Rows:  []*ingestv1.Row{jsonRow(t, map[string]any{"level": "info"})},
+	})
+	if err != nil {
+		t.Fatalf("append with retry: %v", err)
+	}
+	if resp.GetAcceptedRows() != 1 || reqID != "req_wire_2" {
+		t.Fatalf("unexpected append response: %v, reqID=%q", resp, reqID)
+	}
+
+	err = listTables(context.Background(), client)
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("expected APIError, got %#v", err)
+	}
+	if apiErr.ErrorInfo == nil || apiErr.ErrorInfo.Reason != string(ErrorReasonWorkspaceSelectorConflict) {
+		t.Fatalf("unexpected ErrorInfo: %#v", apiErr.ErrorInfo)
+	}
+	if apiErr.Retryable(true) {
+		t.Fatalf("WORKSPACE_SELECTOR_CONFLICT must never be retryable")
+	}
+
+	err = listTables(context.Background(), client)
+	if !errors.As(err, &apiErr) || apiErr.ErrorInfo == nil || apiErr.ErrorInfo.Reason != string(ErrorReasonCapabilityUnavailable) || apiErr.Retryable(true) {
+		t.Fatalf("unexpected CAPABILITY_UNAVAILABLE error: %#v", err)
+	}
+
+	if len(calls) != 4 {
+		t.Fatalf("expected 4 HTTP requests (no retries on terminal ErrorInfo), got %d", len(calls))
+	}
+	if calls[0].headers.Get("Authorization") != "Bearer jwt-wire-parity" || calls[0].headers.Get("X-Medallion-API-Key") != "" {
+		t.Fatalf("unexpected auth headers: %#v", calls[0].headers)
+	}
+	if calls[0].headers.Get("Idempotency-Key") != "wire-parity-key-1" || calls[1].headers.Get("Idempotency-Key") != "wire-parity-key-1" {
+		t.Fatalf("Idempotency-Key not preserved across retry: %#v %#v", calls[0].headers, calls[1].headers)
+	}
+	if calls[0].body != calls[1].body {
+		t.Fatalf("retry body mutated: %q != %q", calls[0].body, calls[1].body)
+	}
+	assertConnectTimeout(t, calls[0].headers.Get("Connect-Timeout-Ms"))
+	assertConnectTimeout(t, calls[1].headers.Get("Connect-Timeout-Ms"))
+	if calls[2].headers.Get("Idempotency-Key") != "" {
+		t.Fatalf("ListTables must not send Idempotency-Key: %q", calls[2].headers.Get("Idempotency-Key"))
+	}
+}

@@ -924,6 +924,152 @@ class TransportTests(unittest.TestCase):
                 self.assertEqual(decoded, reason)
                 self.assertEqual(metadata, {"safe": "value"})
 
+    def test_connect_wire_parity_bearer_timeout_and_terminal_error_info(self) -> None:
+        with ScriptedServer(
+            [
+                Reply(
+                    200,
+                    {"table": {"name": "tables/events", "timeColumn": "at"}},
+                ),
+                Reply(200, {"tables": []}),
+                Reply(
+                    503,
+                    {
+                        "code": "invalid_argument",
+                        "message": "workspace selector conflict",
+                        "details": [
+                            {
+                                "type": "google.rpc.ErrorInfo",
+                                "value": _error_info("WORKSPACE_SELECTOR_CONFLICT"),
+                            }
+                        ],
+                    },
+                ),
+                Reply(
+                    503,
+                    {
+                        "code": "failed_precondition",
+                        "message": "capability unavailable",
+                        "details": [
+                            {
+                                "type": "google.rpc.ErrorInfo",
+                                "value": _error_info("CAPABILITY_UNAVAILABLE"),
+                            }
+                        ],
+                    },
+                ),
+            ]
+        ) as server:
+            client = MedallionClient(
+                base_url=server.url,
+                access_token="bearer-parity-jwt",
+                workspace_id=WORKSPACE_ID,
+                timeout=5.0,
+                retry=RetryConfig(
+                    max_attempts=3,
+                    initial_backoff=0.001,
+                    max_backoff=0.002,
+                    jitter_ratio=0,
+                ),
+            )
+            client.tables.create(
+                "events",
+                columns=[{"name": "at", "type": "TIMESTAMP"}],
+                time_column="at",
+                idempotency_key="parity-create-1",
+            )
+            client.tables.list()
+            with self.assertRaises(MedallionAPIError) as conflict:
+                _list_tables(client)
+            with self.assertRaises(MedallionAPIError) as unavailable:
+                _list_tables(client)
+
+        self.assertEqual(conflict.exception.reason, "WORKSPACE_SELECTOR_CONFLICT")
+        self.assertFalse(conflict.exception.is_retryable(idempotent=True))
+        self.assertEqual(unavailable.exception.reason, "CAPABILITY_UNAVAILABLE")
+        self.assertFalse(unavailable.exception.is_retryable(idempotent=True))
+        self.assertEqual(len(server.requests), 4)
+        self.assertEqual(
+            server.requests[0]["headers"].get("authorization"),
+            "Bearer bearer-parity-jwt",
+        )
+        self.assertIsNone(server.requests[0]["headers"].get("x-medallion-api-key"))
+        self.assertEqual(
+            server.requests[0]["headers"].get("idempotency-key"), "parity-create-1"
+        )
+        self.assertEqual(
+            server.requests[0]["headers"].get("connect-protocol-version"), "1"
+        )
+        self.assertTrue(
+            server.requests[0]["headers"].get("connect-timeout-ms", "").isdigit()
+        )
+        self.assertNotIn("idempotency-key", server.requests[1]["headers"])
+
+    def test_error_info_accepts_urlsafe_base64_and_rejects_invalid_base64(
+        self,
+    ) -> None:
+        from medallion.errors import error_info_from_details
+
+        for encoded, expected_reason in (
+            ("CgM_Pz8SFG1lZGFsbGlvbi5qaW10ZWNoLmlv", "???"),
+            ("CgM-Pj4SFG1lZGFsbGlvbi5qaW10ZWNoLmlv", ">>>"),
+        ):
+            with self.subTest(encoded=encoded):
+                domain, reason, metadata = error_info_from_details(
+                    [{"type": "google.rpc.ErrorInfo", "value": encoded}]
+                )
+                self.assertEqual(domain, "medallion.jimtech.io")
+                self.assertEqual(reason, expected_reason)
+                self.assertEqual(metadata, {})
+
+        # Unpadded URL-safe ErrorInfo and URL-safe detail redaction over HTTP.
+        secret = "secret-api-key"
+        urlsafe_detail = (
+            base64.urlsafe_b64encode(f"echo?{secret}".encode()).decode().rstrip("=")
+        )
+        with ScriptedServer(
+            [
+                Reply(
+                    400,
+                    {
+                        "code": "invalid_argument",
+                        "message": "bad request",
+                        "details": [
+                            {"type": "future.example.Detail", "value": urlsafe_detail},
+                            {
+                                "type": "google.rpc.ErrorInfo",
+                                "value": "CgM_Pz8SFG1lZGFsbGlvbi5qaW10ZWNoLmlv",
+                            },
+                        ],
+                    },
+                )
+            ]
+        ) as server:
+            client = MedallionClient(
+                base_url=server.url,
+                api_key=secret,
+                workspace_id=WORKSPACE_ID,
+            )
+            with self.assertRaises(MedallionAPIError) as raised:
+                _list_tables(client)
+        self.assertEqual(raised.exception.domain, "medallion.jimtech.io")
+        self.assertEqual(raised.exception.reason, "???")
+        self.assertEqual(raised.exception.details[0]["value"], "[REDACTED]")
+
+        for invalid in (
+            "CgM_Pz8 SFG1lZGFsbGlvbi5qaW10ZWNoLmlv",
+            "CgM_Pz8!SFG1lZGFsbGlvbi5qaW10ZWNoLmlv",
+            "CgM+Pz8_SFG1lZGFsbGlvbi5qaW10ZWNoLmlv",
+            "ab=",
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(
+                    error_info_from_details(
+                        [{"type": "google.rpc.ErrorInfo", "value": invalid}]
+                    ),
+                    (None, None, {}),
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

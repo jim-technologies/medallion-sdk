@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 import unittest
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from connectrpc.code import Code
+from connectrpc.errors import ConnectError
 from temporaless.connectstore import ConnectQueryStore, ConnectStore
+from temporaless.storage import WorkflowKey
 from temporaless.v1 import temporaless_pb2
 
 from medallion import MedallionClient, MedallionError
@@ -33,8 +38,14 @@ NO_ATOMIC_DELIVERY = temporaless_pb2.EVENT_DELIVERY_CAPABILITY_NO_ATOMIC_CREATE
 class StorageServer:
     """A fake temporaless.v1 storage endpoint that records what it received."""
 
-    def __init__(self, responder: Callable[[str], Any]) -> None:
+    def __init__(
+        self,
+        responder: Callable[[str], Any],
+        error_responder: Callable[[str, dict[str, str]], tuple[int, str, str] | None]
+        | None = None,
+    ) -> None:
         self.responder = responder
+        self.error_responder = error_responder
         self.requests: list[dict[str, Any]] = []
 
     def __enter__(self) -> StorageServer:
@@ -43,13 +54,28 @@ class StorageServer:
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:  # noqa: N802
                 length = int(self.headers.get("content-length", "0"))
-                self.rfile.read(length)
+                raw_body = self.rfile.read(length)
+                headers = {k.lower(): v for k, v in self.headers.items()}
                 outer.requests.append(
                     {
                         "path": self.path,
-                        "headers": {k.lower(): v for k, v in self.headers.items()},
+                        "headers": headers,
+                        "body": raw_body,
                     }
                 )
+                if outer.error_responder is not None:
+                    error = outer.error_responder(self.path, headers)
+                    if error is not None:
+                        status, code, message = error
+                        payload = json.dumps(
+                            {"code": code, "message": message}
+                        ).encode()
+                        self.send_response(status)
+                        self.send_header("content-type", "application/json")
+                        self.send_header("content-length", str(len(payload)))
+                        self.end_headers()
+                        self.wfile.write(payload)
+                        return
                 body = outer.responder(self.path).SerializeToString()
                 self.send_response(200)
                 self.send_header("content-type", "application/proto")
@@ -181,6 +207,57 @@ class WorkflowsFactoryTests(unittest.TestCase):
             client = _client(server)
             for surface in ("tables", "ingest", "workflows"):
                 self.assertTrue(hasattr(client, surface), surface)
+
+    def test_connect_store_wire_parity_headers_timeout_and_operator_denial(
+        self,
+    ) -> None:
+        def error_responder(
+            path: str, headers: dict[str, str]
+        ) -> tuple[int, str, str] | None:
+            if not headers.get("authorization", "").startswith("Bearer "):
+                return (
+                    401,
+                    "unauthenticated",
+                    "durable storage requires authentication",
+                )
+            if path.endswith("/Sweep") or path.endswith("/DeleteWorkflow"):
+                return (
+                    403,
+                    "permission_denied",
+                    "operator identity required",
+                )
+            return None
+
+        with StorageServer(_capabilities(), error_responder=error_responder) as server:
+            client = _client(server, api_key=None, access_token="bearer-wf-jwt")
+            store = client.workflows.store(timeout_ms=4_500)
+            query = client.workflows.query_store(timeout_ms=4_500)
+
+            record = asyncio.run(
+                store.get_workflow(WorkflowKey(workflow_id="wf-parity", run_id="run-1"))
+            )
+            self.assertIsNone(record)
+
+            with self.assertRaises(ConnectError) as denied_sweep:
+                asyncio.run(query.sweep("ns", datetime.now(UTC), timedelta(days=1)))
+            self.assertEqual(denied_sweep.exception.code, Code.PERMISSION_DENIED)
+
+            with self.assertRaises(ConnectError) as denied_delete:
+                asyncio.run(
+                    store.delete_workflow(
+                        WorkflowKey(workflow_id="wf-parity", run_id="run-1")
+                    )
+                )
+            self.assertEqual(denied_delete.exception.code, Code.PERMISSION_DENIED)
+
+        self.assertEqual(len(server.requests), 3)
+        for request in server.requests:
+            headers = request["headers"]
+            self.assertEqual(headers.get("authorization"), "Bearer bearer-wf-jwt")
+            self.assertEqual(headers.get("x-medallion-workspace-id"), WORKSPACE_ID)
+            self.assertEqual(headers.get("connect-protocol-version"), "1")
+            self.assertEqual(headers.get("connect-timeout-ms"), "4500")
+            self.assertNotIn("x-medallion-api-key", headers)
 
 
 class CapabilityHandshakeTests(unittest.TestCase):

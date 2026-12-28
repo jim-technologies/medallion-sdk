@@ -320,6 +320,7 @@ func (c *requestClient) setRequestHeaders(request *http.Request, ctx context.Con
 		"Content-Encoding",
 		"Content-Length",
 		"Content-Type",
+		"Idempotency-Key",
 		"Transfer-Encoding",
 		"X-Medallion-API-Key",
 		"X-Medallion-Workspace-Id",

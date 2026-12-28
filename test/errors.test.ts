@@ -1,5 +1,7 @@
+import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 
+import { medallionApiErrorFromEnvelope } from "../src/errors.js";
 import {
   isRetryableConnectError,
   type KnownConnectErrorReason,
@@ -107,5 +109,66 @@ describe("structured error retry policy", () => {
         String(status),
       ).toBe(true);
     }
+  });
+
+  it("decodes URL-safe base64 ErrorInfo, rejects invalid base64, and redacts URL-safe or plaintext secret details", () => {
+    for (const [encoded, expectedReason] of [
+      ["CgM_Pz8SFG1lZGFsbGlvbi5qaW10ZWNoLmlv", "???"],
+      ["CgM-Pj4SFG1lZGFsbGlvbi5qaW10ZWNoLmlv", ">>>"],
+    ] as const) {
+      const error = medallionApiErrorFromEnvelope(400, "req_1", {
+        code: "invalid_argument",
+        details: [{ type: "google.rpc.ErrorInfo", value: encoded }],
+      });
+      expect(error.errorInfoDomain).toBe("medallion.jimtech.io");
+      expect(error.errorInfoReason).toBe(expectedReason);
+    }
+
+    for (const invalid of [
+      "CgM_Pz8 SFG1lZGFsbGlvbi5qaW10ZWNoLmlv",
+      "CgM_Pz8!SFG1lZGFsbGlvbi5qaW10ZWNoLmlv",
+      "CgM+Pz8_SFG1lZGFsbGlvbi5qaW10ZWNoLmlv",
+      "ab=",
+    ]) {
+      const error = medallionApiErrorFromEnvelope(400, "req_2", {
+        code: "invalid_argument",
+        details: [{ type: "google.rpc.ErrorInfo", value: invalid }],
+      });
+      expect(error.errorInfoDomain, invalid).toBeUndefined();
+      expect(error.errorInfoReason, invalid).toBeUndefined();
+    }
+
+    const secret = "secret-api-key";
+    const urlsafeWithUnderscore = Buffer.from(
+      `echo??${secret}`,
+      "utf8",
+    ).toString("base64url");
+    expect(urlsafeWithUnderscore).toContain("_");
+
+    const redacted = medallionApiErrorFromEnvelope(
+      400,
+      "req_3",
+      {
+        code: "invalid_argument",
+        details: [
+          { type: "future.example.UrlSafe", value: urlsafeWithUnderscore },
+          { type: "future.example.Plain", value: `leaked ${secret} verbatim` },
+          {
+            type: "google.rpc.ErrorInfo",
+            value: "CgM_Pz8SFG1lZGFsbGlvbi5qaW10ZWNoLmlv",
+          },
+        ],
+      },
+      undefined,
+      [secret],
+    );
+    const expectedRedactedValue = Buffer.from("[REDACTED]", "utf8").toString(
+      "base64",
+    );
+    expect(redacted.errorInfoDomain).toBe("medallion.jimtech.io");
+    expect(redacted.errorInfoReason).toBe("???");
+    expect(redacted.details[0]?.value).toBe(expectedRedactedValue);
+    expect(redacted.details[1]?.value).toBe(expectedRedactedValue);
+    expect(JSON.stringify(redacted.details)).not.toContain(secret);
   });
 });

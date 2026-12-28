@@ -206,6 +206,21 @@ function parseDetails(value: unknown): ConnectErrorDetail[] {
   return details;
 }
 
+const STANDARD_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
+const URLSAFE_BASE64_PATTERN = /^[A-Za-z0-9_-]*={0,2}$/;
+
+function decodeConnectDetail(value: string): Buffer | undefined {
+  if (value.length === 0) return Buffer.alloc(0);
+  if (value.includes("=") && value.length % 4 !== 0) return undefined;
+  if (value.length % 4 === 1) return undefined;
+
+  const isStandard = STANDARD_BASE64_PATTERN.test(value);
+  const isUrlSafe = !isStandard && URLSAFE_BASE64_PATTERN.test(value);
+  if (!isStandard && !isUrlSafe) return undefined;
+
+  return Buffer.from(value, isUrlSafe ? "base64url" : "base64");
+}
+
 function sanitizeDetails(
   details: readonly ConnectErrorDetail[],
   redactions: readonly string[],
@@ -214,9 +229,11 @@ function sanitizeDetails(
   return details.map((detail) => {
     const type = redactText(detail.type, secrets) ?? "[REDACTED]";
     if (secrets.length === 0) return { type, value: detail.value };
-    const decoded = Buffer.from(detail.value, "base64");
-    const containsSecret = secrets.some((secret) =>
-      decoded.includes(Buffer.from(secret, "utf8")),
+    const decoded = decodeConnectDetail(detail.value);
+    const containsSecret = secrets.some(
+      (secret) =>
+        detail.value.includes(secret) ||
+        decoded?.includes(Buffer.from(secret, "utf8")) === true,
     );
     return {
       type,
@@ -240,12 +257,11 @@ interface DecodedErrorInfo {
 }
 
 function decodeErrorInfo(value: string): DecodedErrorInfo | undefined {
-  let bytes: Uint8Array;
-  try {
-    bytes = new Uint8Array(Buffer.from(value, "base64"));
-  } catch {
+  const decoded = decodeConnectDetail(value);
+  if (decoded === undefined) {
     return undefined;
   }
+  const bytes = new Uint8Array(decoded);
   if (bytes.length === 0 && value.length > 0) {
     return undefined;
   }

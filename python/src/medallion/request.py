@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import ipaddress
 import json
 import math
@@ -23,6 +22,7 @@ from .errors import (
     RETRYABLE_HTTP_STATUSES,
     MedallionAPIError,
     MedallionError,
+    _decode_connect_detail,
     error_info_from_details,
 )
 from .tracing import (
@@ -810,8 +810,7 @@ def _sanitize_detail_value(value: Any, secrets: Sequence[str | None]) -> Any:
     if isinstance(value, str):
         redacted = _redact(value, secrets) or ""
         try:
-            padded = value + "=" * ((4 - len(value) % 4) % 4)
-            decoded = base64.b64decode(padded, validate=True)
+            decoded = _decode_connect_detail(value)
         except ValueError, TypeError:
             return redacted
         if any(secret and secret.encode() in decoded for secret in secrets):

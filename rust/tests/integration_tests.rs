@@ -422,7 +422,7 @@ async fn all_seven_ingest_rpcs_send_canonical_headers_and_payloads() {
 
 #[tokio::test]
 async fn decodes_error_info_redacts_secrets_and_retries_bounded_backpressure() {
-    let secret = "sk-super-secret-token";
+    let secret = "credential-that-must-not-escape";
     let encoded_backpressure =
         encode_error_info("BACKPRESSURE", ERROR_INFO_DOMAIN, &[("echo", secret)]);
     let replies = vec![
@@ -563,4 +563,176 @@ async fn rejects_redirects_and_ambiguous_append_payloads() {
         .await
         .unwrap_err();
     assert_eq!(ambig.code(), "MEDALLION_AMBIGUOUS_ROW_PAYLOAD");
+}
+
+#[tokio::test]
+async fn connect_wire_parity_bearer_timeout_and_terminal_error_info() {
+    let encoded_conflict = encode_error_info("WORKSPACE_SELECTOR_CONFLICT", ERROR_INFO_DOMAIN, &[]);
+    let encoded_backpressure =
+        encode_error_info("BACKPRESSURE", ERROR_INFO_DOMAIN, &[("scope", "table")]);
+    let replies = vec![
+        MockReply {
+            status: 200,
+            headers: vec![("x-request-id".into(), "req-create-bearer".into())],
+            body: json!({"table": {"name": "tables/events", "timeColumn": "at"}}).to_string(),
+        },
+        MockReply {
+            status: 200,
+            headers: vec![("x-request-id".into(), "req-get-bearer".into())],
+            body: json!({"table": {"name": "tables/events", "timeColumn": "at"}}).to_string(),
+        },
+        MockReply {
+            status: 503,
+            headers: vec![("x-request-id".into(), "req-bp".into())],
+            body: json!({
+                "code": "resource_exhausted",
+                "message": "slow down",
+                "details": [{
+                    "type": "google.rpc.ErrorInfo",
+                    "value": encoded_backpressure
+                }]
+            })
+            .to_string(),
+        },
+        MockReply {
+            status: 200,
+            headers: vec![("x-request-id".into(), "req-append-ok".into())],
+            body: json!({"acceptedRows": "1", "rowErrors": []}).to_string(),
+        },
+        MockReply {
+            status: 503,
+            headers: vec![("x-request-id".into(), "req-selector".into())],
+            body: json!({
+                "code": "invalid_argument",
+                "message": "workspace selector conflict",
+                "details": [{
+                    "type": "google.rpc.ErrorInfo",
+                    "value": encoded_conflict
+                }]
+            })
+            .to_string(),
+        },
+    ];
+    let (base_url, captured) = spawn_mock_server(replies).await;
+    let client = MedallionClient::new(
+        ClientConfig::new(
+            base_url,
+            AuthCredential::access_token("bearer-jwt-value"),
+            WORKSPACE_ID,
+        )
+        .with_retry(RetryConfig {
+            max_attempts: 3,
+            initial_backoff: Duration::from_millis(1),
+            max_backoff: Duration::from_millis(5),
+            jitter_ratio: 0.0,
+        }),
+    )
+    .unwrap();
+
+    client
+        .ingest()
+        .create_table(
+            CreateTableRequest {
+                table_id: "events".into(),
+                table: Table {
+                    schema: Some(TableSchema {
+                        columns: vec![ColumnSchema::new("at", "TIMESTAMP", false)],
+                    }),
+                    time_column: "at".into(),
+                    ..Default::default()
+                },
+                request_id: String::new(),
+            },
+            CallOptions::default().with_idempotency_key("create-key-1"),
+        )
+        .await
+        .unwrap();
+
+    client
+        .ingest()
+        .get_table(
+            GetTableRequest {
+                name: "tables/events".into(),
+            },
+            CallOptions::default(),
+        )
+        .await
+        .unwrap();
+
+    let mut row_json = Map::new();
+    row_json.insert("at".into(), json!("2026-08-29T01:00:00Z"));
+    let appended = client
+        .ingest()
+        .append_rows(
+            AppendRowsRequest {
+                table: "tables/events".into(),
+                rows: vec![Row {
+                    insert_id: "r1".into(),
+                    json: row_json,
+                }],
+                ..Default::default()
+            },
+            CallOptions::default().with_idempotency_key("append-key-1"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(appended.data.accepted_rows, 1);
+
+    let conflict = client
+        .ingest()
+        .list_tables(ListTablesRequest::default(), CallOptions::default())
+        .await
+        .unwrap_err();
+    let api_conflict = conflict.as_api_error().expect("expected API error");
+    assert_eq!(
+        api_conflict.known_reason(),
+        Some(KnownErrorReason::WorkspaceSelectorConflict)
+    );
+    assert!(!api_conflict.is_retryable(true));
+
+    let invalid_key = client
+        .ingest()
+        .append_rows(
+            AppendRowsRequest {
+                table: "tables/events".into(),
+                rows: vec![Row::default()],
+                ..Default::default()
+            },
+            CallOptions::default().with_idempotency_key("bad key"),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(invalid_key.code(), "MEDALLION_INVALID_IDEMPOTENCY_KEY");
+
+    let reqs = captured.lock().unwrap();
+    assert_eq!(reqs.len(), 5);
+    // Write RPC carries Authorization: Bearer, no API key, Connect-Timeout-Ms, and Idempotency-Key.
+    assert_eq!(
+        reqs[0].headers.get("authorization").map(String::as_str),
+        Some("Bearer bearer-jwt-value")
+    );
+    assert!(!reqs[0].headers.contains_key("x-medallion-api-key"));
+    assert_eq!(
+        reqs[0].headers.get("idempotency-key").map(String::as_str),
+        Some("create-key-1")
+    );
+    let timeout_ms: u64 = reqs[0]
+        .headers
+        .get("connect-timeout-ms")
+        .expect("connect-timeout-ms")
+        .parse()
+        .unwrap();
+    assert!((1..=30_000).contains(&timeout_ms));
+    // Read RPC omits Idempotency-Key.
+    assert!(!reqs[1].headers.contains_key("idempotency-key"));
+    // Backpressure retry preserves exact body and Idempotency-Key.
+    assert_eq!(reqs[2].body, reqs[3].body);
+    assert_eq!(
+        reqs[2].headers.get("idempotency-key").map(String::as_str),
+        Some("append-key-1")
+    );
+    assert_eq!(
+        reqs[3].headers.get("idempotency-key").map(String::as_str),
+        Some("append-key-1")
+    );
 }

@@ -311,6 +311,144 @@ describe("shared transport through the ingest RPCs", () => {
       idempotencyKeyFromParts("orders", "partition-1", 42),
     );
   });
+
+  it("enforces ConnectRPC wire parity for Bearer auth, Connect-Timeout-Ms, Idempotency-Key, and unpadded ErrorInfo", async () => {
+    const seen: Array<{
+      path: string;
+      auth: string | null;
+      apiKey: string | null;
+      workspace: string | null;
+      protocol: string | null;
+      timeoutMs: string | null;
+      idempotencyKey: string | null;
+    }> = [];
+    const fetch = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const headers = init?.headers as Headers;
+        const url = new URL(String(input));
+        seen.push({
+          path: url.pathname,
+          auth: headers.get("authorization"),
+          apiKey: headers.get("x-medallion-api-key"),
+          workspace: headers.get("x-medallion-workspace-id"),
+          protocol: headers.get("connect-protocol-version"),
+          timeoutMs: headers.get("connect-timeout-ms"),
+          idempotencyKey: headers.get("idempotency-key"),
+        });
+        if (url.pathname.endsWith("/CreateTable")) {
+          return jsonResponse({
+            table: { name: "tables/events", timeColumn: "at" },
+          });
+        }
+        if (url.pathname.endsWith("/GetTable")) {
+          return jsonResponse({
+            table: { name: "tables/events", timeColumn: "at" },
+          });
+        }
+        if (url.pathname.endsWith("/AppendRows")) {
+          return jsonResponse({ acceptedRows: "1" });
+        }
+        if (seen.length === 4) {
+          return jsonResponse(
+            {
+              code: "invalid_argument",
+              message: "workspace selector conflict",
+              details: [
+                {
+                  type: "google.rpc.ErrorInfo",
+                  value: encodeErrorInfo(
+                    "WORKSPACE_SELECTOR_CONFLICT",
+                    "medallion.jimtech.io",
+                    {},
+                  ).replace(/=+$/, ""),
+                },
+              ],
+            },
+            503,
+          );
+        }
+        return jsonResponse(
+          {
+            code: "failed_precondition",
+            message: "capability unavailable",
+            details: [
+              {
+                type: "google.rpc.ErrorInfo",
+                value: encodeErrorInfo(
+                  "CAPABILITY_UNAVAILABLE",
+                  "medallion.jimtech.io",
+                  {},
+                ).replace(/=+$/, ""),
+              },
+            ],
+          },
+          503,
+        );
+      },
+    );
+
+    const client = new MedallionClient({
+      baseUrl: "https://api.example.com",
+      accessToken: "bearer-parity-jwt",
+      workspaceId: WORKSPACE_ID,
+      timeoutMs: 5_000,
+      retry: { maxAttempts: 3, initialDelayMs: 0, maxDelayMs: 0 },
+      fetch,
+    });
+
+    await client.ingest.createTable(
+      {
+        table_id: "events",
+        table: {
+          schema: { columns: [{ name: "at", type: "TIMESTAMP" }] },
+          time_column: "at",
+        },
+      },
+      { idempotencyKey: "parity-create-1" },
+    );
+    await client.ingest.getTable({ name: "tables/events" });
+    await client.tables.append("events", [{ at: "2026-08-29T00:00:00Z" }], {
+      idempotencyKey: "parity-append-1",
+    });
+
+    await expect(client.ingest.listTables({})).rejects.toMatchObject({
+      name: "MedallionApiError",
+      status: 503,
+      connectCode: "invalid_argument",
+      errorInfoDomain: "medallion.jimtech.io",
+      errorInfoReason: "WORKSPACE_SELECTOR_CONFLICT",
+    } satisfies Partial<MedallionApiError>);
+
+    await expect(client.ingest.listTables({})).rejects.toMatchObject({
+      name: "MedallionApiError",
+      status: 503,
+      connectCode: "failed_precondition",
+      errorInfoDomain: "medallion.jimtech.io",
+      errorInfoReason: "CAPABILITY_UNAVAILABLE",
+    } satisfies Partial<MedallionApiError>);
+
+    expect(seen).toHaveLength(5);
+    expect(seen[0]).toMatchObject({
+      path: `/${INGEST_SERVICE}/CreateTable`,
+      auth: "Bearer bearer-parity-jwt",
+      apiKey: null,
+      workspace: WORKSPACE_ID,
+      protocol: "1",
+      timeoutMs: "5000",
+      idempotencyKey: "parity-create-1",
+    });
+    expect(seen[1]).toMatchObject({
+      path: `/${INGEST_SERVICE}/GetTable`,
+      auth: "Bearer bearer-parity-jwt",
+      apiKey: null,
+      workspace: WORKSPACE_ID,
+      protocol: "1",
+      idempotencyKey: null,
+    });
+    expect(seen[2]?.idempotencyKey).toBe("parity-append-1");
+    expect(seen[3]?.idempotencyKey).toBeNull();
+    expect(seen[4]?.idempotencyKey).toBeNull();
+  });
 });
 
 function retryingClient(

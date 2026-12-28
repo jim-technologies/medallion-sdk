@@ -12,7 +12,8 @@ use crate::errors::{
 };
 use crate::types::{AuthCredential, CallOptions, ClientConfig, ResponseEnvelope, RetryConfig};
 use crate::validation::{
-    normalize_retry_config, validate_base_url, validate_header_value, validate_workspace_id,
+    normalize_retry_config, validate_base_url, validate_header_value, validate_idempotency_key,
+    validate_workspace_id,
 };
 
 const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
@@ -321,7 +322,11 @@ impl RequestClient {
                 );
             }
         }
-        let timeout_ms = remaining.as_millis();
+        let timeout_ms = if remaining.is_zero() {
+            0
+        } else {
+            remaining.as_nanos().div_ceil(1_000_000).max(1)
+        };
         if timeout_ms > 0
             && timeout_ms <= 9_999_999_999
             && let Ok(val) = HeaderValue::from_str(&timeout_ms.to_string())
@@ -329,6 +334,7 @@ impl RequestClient {
             headers.insert(HeaderName::from_static("connect-timeout-ms"), val);
         }
         if let Some(key) = &options.idempotency_key {
+            validate_idempotency_key(key)?;
             headers.insert(
                 HeaderName::from_static("idempotency-key"),
                 HeaderValue::from_str(key).map_err(|_| {

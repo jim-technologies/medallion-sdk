@@ -125,12 +125,24 @@ def error_info_from_details(
         if not isinstance(encoded, str):
             continue
         try:
-            padded = encoded + "=" * ((4 - len(encoded) % 4) % 4)
-            raw = base64.b64decode(padded, validate=True)
+            raw = _decode_connect_detail(encoded)
             return _decode_error_info(raw)
         except ValueError, TypeError:
             continue
     return None, None, {}
+
+
+def _decode_connect_detail(encoded: str) -> bytes:
+    if not encoded.isascii():
+        raise ValueError("invalid base64 character")
+    padded = encoded if "=" in encoded else encoded + "=" * ((4 - len(encoded) % 4) % 4)
+    has_url = "-" in encoded or "_" in encoded
+    has_std = "+" in encoded or "/" in encoded
+    if has_url and has_std:
+        raise ValueError("mixed base64 alphabets")
+    if has_url:
+        return base64.b64decode(padded, altchars=b"-_", validate=True)
+    return base64.b64decode(padded, validate=True)
 
 
 def _decode_error_info(raw: bytes) -> tuple[str | None, str | None, dict[str, str]]:
