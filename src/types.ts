@@ -45,9 +45,7 @@ export interface WriteResultMetadata extends ResponseMetadata {
 
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue =
-  | JsonPrimitive
-  | readonly JsonValue[]
-  | { readonly [key: string]: JsonValue };
+  JsonPrimitive | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 
 export interface IngestRow {
   insert_id?: string;

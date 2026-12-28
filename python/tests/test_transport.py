@@ -21,7 +21,7 @@ from medallion import (
     TracingConfig,
     ingest_pb2,
 )
-from medallion.request import _RequestClient, _retry_delay
+from medallion.request import _request_id, _RequestClient, _retry_delay
 
 WORKSPACE_ID = "ws_01jz9q5g6rsf7r5ar4rah1b2c3"
 OTHER_WORKSPACE_ID = "ws_01jz9q5g6rsf7r5ar4rah1b2c4"
@@ -707,6 +707,19 @@ class TransportTests(unittest.TestCase):
                         **{retired_option: "retired"},
                     )
 
+    def test_response_id_uses_first_nonblank_header_regardless_of_case(self) -> None:
+        cases = (
+            ({"Request-Id": "preferred", "x-request-id": "other"}, "preferred"),
+            ({"Request-Id": " ", "X-Request-Id": "legacy"}, "legacy"),
+            ({"X-Request-ID": "legacy", "x-correlation-id": "other"}, "legacy"),
+            ({"X-Request-Id": "", "X-Correlation-Id": "fallback"}, "fallback"),
+            ({"Request-Id": " ", "X-Request-Id": ""}, None),
+            (None, None),
+        )
+        for headers, expected in cases:
+            with self.subTest(headers=headers):
+                self.assertEqual(_request_id(headers), expected)
+
     def test_append_retry_reuses_exact_batch_and_idempotency_key(self) -> None:
         details = [
             {"type": "google.rpc.ErrorInfo", "value": _error_info("BACKPRESSURE")}
@@ -734,6 +747,10 @@ class TransportTests(unittest.TestCase):
         first, second = server.requests
         self.assertEqual(first["path"], APPEND_ROWS)
         self.assertEqual(first["raw"], second["raw"])
+        # ScriptedServer returns a response ID on each attempt.
+        for request in (first, second):
+            self.assertNotIn("request-id", request["headers"])
+            self.assertNotIn("x-request-id", request["headers"])
         self.assertEqual(first["headers"].get("idempotency-key"), "outbox:batch:7")
         self.assertEqual(second["headers"].get("idempotency-key"), "outbox:batch:7")
         self.assertEqual(second["body"]["requestId"], "outbox:batch:7")

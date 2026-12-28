@@ -703,16 +703,19 @@ def _request_id(
 
 
 def _first_header(headers: Any, *names: str) -> str | None:
-    for name in names:
-        value = headers.get(name)
-        if isinstance(value, str) and value.strip():
-            return value
+    if headers is None:
+        return None
     if isinstance(headers, Mapping):
         lowered = {str(key).lower(): val for key, val in headers.items()}
         for name in names:
             value = lowered.get(name.lower())
             if isinstance(value, str) and value.strip():
                 return value
+        return None
+    for name in names:
+        value = headers.get(name)
+        if isinstance(value, str) and value.strip():
+            return value
     return None
 
 
