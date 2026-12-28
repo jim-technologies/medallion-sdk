@@ -70,15 +70,20 @@ describe("RequestClient", () => {
     ).rejects.toMatchObject({ code: "MEDALLION_REDIRECT_REJECTED" });
   });
 
-  it("throws API errors with status and request ID", async () => {
+  it.each([
+    ["req_123", "req_legacy_ignored", "req_alt_ignored"],
+    ["", "req_123", "req_alt_ignored"],
+    ["", "", "req_123"],
+  ])("reports the first nonblank response ID (%#)", async (id, legacy, alt) => {
     const fetch = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) => {
         return new Response(JSON.stringify({ message: "invalid event" }), {
           status: 400,
           headers: {
             "content-type": "application/json",
-            "request-id": "req_123",
-            "x-request-id": "req_legacy_ignored",
+            "request-id": id,
+            "x-request-id": legacy,
+            "x-correlation-id": alt,
           },
         });
       },
@@ -509,7 +514,7 @@ describe("RequestClient", () => {
       });
     };
     const fetch = vi
-      .fn()
+      .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(failedResponse())
       .mockResolvedValueOnce(
         new Response('{"ok":true}', {
@@ -535,9 +540,15 @@ describe("RequestClient", () => {
         method: "POST",
         path: "/medallion.ingest.v1.MedallionIngestService/ListTables",
         retrySafe: true,
+        headers: { "Request-Id": "req_caller" },
       }),
     ).resolves.toEqual({ ok: true });
     expect(fetch).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetch.mock.calls) {
+      const headers = new Headers(init?.headers);
+      expect(headers.get("request-id")).toBe("req_caller");
+      expect(headers.has("x-request-id")).toBe(false);
+    }
 
     const unsafeFetch = vi.fn(async () => failedResponse());
     const unsafe = new RequestClient({

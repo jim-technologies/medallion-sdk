@@ -767,10 +767,9 @@ function readRequestId(
   redactions: readonly string[],
 ): string | undefined {
   let value =
-    headers.get("request-id") ??
-    headers.get("x-request-id") ??
-    headers.get("x-correlation-id") ??
-    undefined;
+    nonBlank(headers.get("request-id") ?? undefined) ??
+    nonBlank(headers.get("x-request-id") ?? undefined) ??
+    nonBlank(headers.get("x-correlation-id") ?? undefined);
   if (value === undefined) return undefined;
   for (const secret of redactions) {
     if (secret.length > 0) value = value.split(secret).join("[REDACTED]");
