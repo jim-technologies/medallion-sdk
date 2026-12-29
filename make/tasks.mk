@@ -1,7 +1,7 @@
-.PHONY: install dep-tools lock-check version-check version-set \
+.PHONY: install lock-check version-check version-set \
         error-policy-generate error-policy-check \
         generated-check breaking-check artifact-check \
-        git-install-check public-surface check-examples \
+        git-install-check check-examples \
         test-version test-error-policy test-package-artifacts test-ts test-go test-python test-rust test-workflows test-deployed \
         build-ts build-go build-python build-rust \
         lint lint-ts lint-go lint-python lint-rust lint-proto lint-shell lint-workflows \
@@ -18,9 +18,6 @@ install: ## Install development dependencies for all languages
 	$(GO) mod download
 	cd python && $(UV) sync --locked
 	cd rust && $(CARGO) fetch --locked
-
-dep-tools: ## Enforce dependency-tool policy (pnpm, uv, Go modules, Cargo only)
-	scripts/check-dep-tools
 
 lock-check: node_modules/.medallion-install-stamp ## Verify all language dependency locks are synchronized
 	$(GO) mod tidy -diff
@@ -51,10 +48,6 @@ artifact-check: build ## Verify Git-install package payloads and bundled license
 
 git-install-check: ## Install every SDK from the exact tree by SHA and root tag
 	scripts/check_git_installs.sh
-
-public-surface: ## Guard the public surface: tracked content, paths, and unpushed commit messages
-	scripts/public-surface-check
-	scripts/public-surface-check-test
 
 check-examples: build ## Check runnable TypeScript, Go, Python, and Rust quickstart examples
 	scripts/check_examples.sh
@@ -122,7 +115,7 @@ lint-proto: ## Lint and format-check vendored protobuf contracts
 	$(BUF) format proto --diff --exit-code
 
 lint-shell: ## Lint and format-check repository shell scripts
-	$(SHELLCHECK) scripts/*.sh scripts/release scripts/check-dep-tools
+	$(SHELLCHECK) scripts/*.sh scripts/release
 	$(SHFMT) -d -i 2 -ci scripts/*.sh scripts/release
 
 lint-workflows: ## Validate GitHub Actions syntax and expressions

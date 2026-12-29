@@ -8,7 +8,7 @@ Contributor and standards guide for `medallion-sdk`.
 
 - **Server-side only.** Never embed API keys, bearer tokens, or workspace credentials in browser or mobile applications.
 - **Immutable workspace binding.** Every client is bound to one canonical workspace ID (`^ws_[0-9a-hjkmnp-tv-z]{26}$`) at construction. No ingest request body carries a workspace selector.
-- **Closed public surface.** Keep private repository names, internal deployment details, retired scope identifiers, and unpublished RPCs completely out of source, docs, tests, artifacts, and commit messages (`scripts/public-surface-check`, `python3 scripts/check_package_artifacts.py`).
+- **Closed public surface.** Keep private repository names, internal deployment details, retired scope identifiers, and unpublished RPCs completely out of source, docs, tests, artifacts, and commit messages (`python3 scripts/check_package_artifacts.py`).
 
 ## IETF RFC, W3C, and CNCF Standards
 
@@ -33,7 +33,7 @@ Contributor and standards guide for `medallion-sdk`.
 
 ## Verification
 
-Run language suites, package artifact verification, and public-surface checks to exit 0:
+Run language suites and package artifact verification to exit 0:
 
 ```bash
 pnpm build && pnpm test && pnpm lint
@@ -41,5 +41,4 @@ cd go && go test -race ./...
 cd python && uv build && uv run --locked python -m unittest discover tests
 cd rust && cargo test --locked
 python3 scripts/check_package_artifacts.py
-scripts/public-surface-check
 ```

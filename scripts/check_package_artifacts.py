@@ -32,12 +32,6 @@ PRIVATE_IMPLEMENTATION_MARKERS = (
     b"ter" + b"minal-" + b"com" + b"pass",
     b"source_" + b"repository",
 )
-# Exact fleet policy bytes contain public sibling names and a generic-word
-# canary. They are policy source, not a private implementation.
-PUBLIC_POLICY_SHA256 = {
-    "scripts/public-surface-check": "713864d8e5a89149fd8becca00ce9714c47afafae6418328eb8da807008f9a22",
-    "scripts/public-surface-check-test": "90a86b462fa6676735bf2a8077f335213a0e5b66dc39936a25098962590b6dc4",
-}
 ALLOWED_JIMTECH_REPOSITORIES = frozenset(
     {
         "invariantprotocol",
@@ -238,12 +232,6 @@ def scan_distribution_tree(root: Path, artifact: str) -> None:
             fail(f"{artifact} contains a symbolic link: {relative}")
         if path.is_file():
             payload = path.read_bytes()
-            if (
-                relative in PUBLIC_POLICY_SHA256
-                and hashlib.sha256(payload).hexdigest()
-                == PUBLIC_POLICY_SHA256[relative]
-            ):
-                continue
             reject_private_implementation_references(
                 payload,
                 f"{artifact} file {relative}",

@@ -151,37 +151,6 @@ class IngestionArtifactBoundaryTest(unittest.TestCase):
 
 
 class PrivateImplementationBoundaryTest(unittest.TestCase):
-    def test_distribution_policy_exception_requires_exact_path_and_published_bytes(
-        self,
-    ) -> None:
-        marker = b"medallion-" + b"private.git"
-        for filename in ("public-surface-check", "public-surface-check-test"):
-            with (
-                self.subTest(filename=filename),
-                tempfile.TemporaryDirectory() as temporary,
-            ):
-                published = (
-                    Path(__file__).parents[1] / "scripts" / filename
-                ).read_bytes()
-                root = Path(temporary)
-                policy = root / "scripts" / filename
-                policy.parent.mkdir()
-                policy.write_bytes(published)
-                scan_distribution_tree(root, "fixture")
-                policy.write_bytes(
-                    published + b"\nhttps://github.com/jim-technologies/" + marker
-                )
-                with self.assertRaises(AssertionError):
-                    scan_distribution_tree(root, "fixture")
-                policy.write_bytes(published)
-                other = root / "different-policy"
-                other.write_bytes(published)
-                with self.assertRaises(AssertionError):
-                    scan_distribution_tree(root, "fixture")
-                other.write_bytes(b"https://github.com/jim-technologies/" + marker)
-                with self.assertRaises(AssertionError):
-                    scan_distribution_tree(root, "fixture")
-
     def test_rejects_private_implementation_and_provenance_markers(self) -> None:
         markers = (
             b"medallion-" + b"onto" + b"logy",

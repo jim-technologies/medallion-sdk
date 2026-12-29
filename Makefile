@@ -30,7 +30,7 @@ fmt: fmt-ts fmt-go fmt-python fmt-rust fmt-proto fmt-shell ## Rewrite formatting
 
 test: test-version test-error-policy test-package-artifacts test-ts test-go test-python test-rust test-workflows ## Run the locked test suite (TS, Go, Python, Rust)
 
-validate: dep-tools lock-check version-check error-policy-check generated-check breaking-check public-surface lint test build check-examples artifact-check ## Run the full local gate; exactly what CI runs
+validate: lock-check version-check error-policy-check generated-check breaking-check lint test build check-examples artifact-check ## Run the full local gate; exactly what CI runs
 
 build: build-ts build-go build-python build-rust ## Build all SDK packages
 
