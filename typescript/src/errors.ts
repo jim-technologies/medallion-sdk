@@ -82,11 +82,6 @@ export class MedallionApiError extends MedallionError {
   }
 }
 
-interface ConnectErrorEnvelope {
-  code?: string;
-  details?: unknown;
-}
-
 export function medallionApiErrorFromEnvelope(
   status: number,
   requestId: string | undefined,
@@ -94,19 +89,37 @@ export function medallionApiErrorFromEnvelope(
   cause?: unknown,
   redactions: readonly string[] = [],
 ): MedallionApiError {
-  const envelope = asConnectEnvelope(value);
-  const rawDetails = parseDetails(envelope.details);
+  const envelope =
+    value !== null && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const rawDetails: ConnectErrorDetail[] = [];
+  if (Array.isArray(envelope.details)) {
+    for (const item of envelope.details) {
+      if (item === null || typeof item !== "object" || Array.isArray(item)) {
+        continue;
+      }
+      const object = item as Record<string, unknown>;
+      if (typeof object.type === "string" && typeof object.value === "string") {
+        rawDetails.push({ type: object.type, value: object.value });
+      }
+    }
+  }
   const errorInfo = rawDetails
     .filter((detail) => isErrorInfoType(detail.type))
     .map((detail) => decodeErrorInfo(detail.value))
     .find((detail) => detail !== undefined);
   const details = sanitizeDetails(rawDetails, redactions);
   const message = apiErrorMessage(status, requestId);
+  const rawCode =
+    typeof envelope.code === "string" ? envelope.code.trim() : undefined;
+  const connectCode =
+    rawCode === undefined || rawCode.length === 0 ? undefined : rawCode;
 
   return new MedallionApiError(message, {
     status,
     requestId,
-    connectCode: redactText(nonEmptyString(envelope.code), redactions),
+    connectCode: redactText(connectCode, redactions),
     errorInfoDomain: redactText(errorInfo?.domain, redactions),
     errorInfoReason: redactText(
       errorInfo?.reason,
@@ -176,34 +189,6 @@ export function isRetryableConnectError(
     return RETRYABLE_CONNECT_CODES.has(error.connectCode.toLowerCase());
   }
   return RETRYABLE_HTTP_STATUSES.has(error.status);
-}
-
-function asConnectEnvelope(value: unknown): ConnectErrorEnvelope {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return {};
-  }
-  const object = value as Record<string, unknown>;
-  return {
-    code: typeof object.code === "string" ? object.code : undefined,
-    details: object.details,
-  };
-}
-
-function parseDetails(value: unknown): ConnectErrorDetail[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const details: ConnectErrorDetail[] = [];
-  for (const item of value) {
-    if (item === null || typeof item !== "object" || Array.isArray(item)) {
-      continue;
-    }
-    const object = item as Record<string, unknown>;
-    if (typeof object.type === "string" && typeof object.value === "string") {
-      details.push({ type: object.type, value: object.value });
-    }
-  }
-  return details;
 }
 
 const STANDARD_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -371,11 +356,6 @@ function skipField(
 
 function decodeUtf8(value: Uint8Array): string {
   return new TextDecoder("utf-8", { fatal: true }).decode(value);
-}
-
-function nonEmptyString(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
 }
 
 function apiErrorMessage(

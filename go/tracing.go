@@ -31,31 +31,25 @@ func (c TracingConfig) enabled() bool {
 	return c.Enabled || c.Tracer != nil
 }
 
-func (c TracingConfig) tracer() trace.Tracer {
-	if c.Tracer != nil {
-		return c.Tracer
-	}
-	name := c.TracerName
-	if name == "" {
-		name = defaultTracerName
-	}
-	return otel.Tracer(name)
-}
-
-func (c TracingConfig) spanPrefix() string {
-	if c.SpanPrefix != "" {
-		return c.SpanPrefix
-	}
-	return defaultSpanPrefix
-}
-
 func (c TracingConfig) startRequestSpan(ctx context.Context, method, path string) (context.Context, trace.Span) {
 	if !c.enabled() {
 		return ctx, nil
 	}
-	return c.tracer().Start(
+	tracer := c.Tracer
+	if tracer == nil {
+		name := c.TracerName
+		if name == "" {
+			name = defaultTracerName
+		}
+		tracer = otel.Tracer(name)
+	}
+	spanPrefix := c.SpanPrefix
+	if spanPrefix == "" {
+		spanPrefix = defaultSpanPrefix
+	}
+	return tracer.Start(
 		ctx,
-		c.spanPrefix()+" "+method+" "+path,
+		spanPrefix+" "+method+" "+path,
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(
 			attribute.String("medallion.sdk.language", "go"),

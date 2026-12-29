@@ -2,9 +2,8 @@ schema-version = "1.12.0"
 
 [install]
 # Toolchains are pinned to the newest release the Flox catalog offers. A newer
-# upstream release waits here with a review date the gate enforces
-# (scripts/check-dep-tools). Parked, review-by: 2026-12-31: pnpm 12.23.0 (the
-# catalog's newest is 12.9.0).
+# upstream release waits here with a review date. Parked, review-by: 2026-12-31:
+# pnpm 12.23.0 (the catalog's newest is 12.9.0).
 nodejs.pkg-path = "nodejs_26"
 nodejs.version = "26.13.1"
 pnpm.pkg-path = "pnpm"

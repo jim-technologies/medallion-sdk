@@ -16,10 +16,10 @@ GOVULNCHECK ?= govulncheck
 # The Temporaless release the workflows surface wraps (verified by scripts/check_versions.py).
 TEMPORALESS_COMMIT ?= 136fdf5b5fb5ec9fc30f1e58b3fd42445b123201
 
-.PHONY: help help-all fmt test validate build generate release
+.PHONY: help help-all fmt lint test validate build generate release
 
 help: ## One-screen help (make help-all for every target)
-	@grep -hE '^(fmt|test|validate|build|generate|release):.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-12s %s\n", $$1, $$2}'
+	@grep -hE '^(fmt|lint|test|validate|build|generate|release):.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-12s %s\n", $$1, $$2}'
 	@echo ""
 	@echo "Everything else: make help-all"
 

@@ -186,7 +186,10 @@ func (c *requestClient) postProtoWithOptions(ctx context.Context, path string, r
 	}
 	redactions := c.redactionValues()
 
-	requestURL := c.baseURL + ensureLeadingSlash(path)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	requestURL := c.baseURL + path
 	for attempt := 1; attempt <= c.retry.MaxAttempts; attempt++ {
 		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, requestURL, bytes.NewReader(raw))
 		if err != nil {
@@ -201,7 +204,8 @@ func (c *requestClient) postProtoWithOptions(ctx context.Context, path string, r
 		httpResp, requestErr := c.http.Do(httpReq)
 		if requestErr != nil {
 			classified := classifyTransportError(requestErr)
-			if options.retrySafe && attempt < c.retry.MaxAttempts && retryableTransportError(requestErr, ctx) {
+			if options.retrySafe && attempt < c.retry.MaxAttempts &&
+				ctx.Err() == nil && !errors.Is(requestErr, context.Canceled) && !errors.Is(requestErr, context.DeadlineExceeded) {
 				delay := c.retryDelay(attempt, "")
 				if !canWaitForRetry(ctx, delay) {
 					recordRequestSpanError(span, requestErr)
@@ -461,10 +465,6 @@ func waitForRetry(ctx context.Context, delay time.Duration) error {
 	}
 }
 
-func retryableTransportError(err error, ctx context.Context) bool {
-	return ctx.Err() == nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
-}
-
 func retryableResponseReadFailure(status int) bool {
 	if status >= 200 && status < 300 {
 		// A truncated successful response leaves a retry-safe operation's result
@@ -687,11 +687,4 @@ func firstNonBlank(values ...string) string {
 		}
 	}
 	return ""
-}
-
-func ensureLeadingSlash(path string) string {
-	if strings.HasPrefix(path, "/") {
-		return path
-	}
-	return "/" + path
 }

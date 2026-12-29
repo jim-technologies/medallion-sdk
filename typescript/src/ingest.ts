@@ -244,10 +244,7 @@ export class ProtocolIngestClient {
     idempotencyKey?: string,
   ): Promise<ResponseEnvelope<TResponse>> {
     const method = this.runtime.method(methodName);
-    const encodedBody = this.runtime.encodeInput(
-      method,
-      this.runtime.normalizeInput(method, body),
-    );
+    const encodedBody = this.runtime.encodeInput(method, body);
     const response = await this.#requests.requestJson<unknown>({
       method: "POST",
       path: this.runtime.path(method),

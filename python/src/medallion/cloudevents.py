@@ -377,7 +377,7 @@ class CloudEventsPublisher:
 
 
 def assert_no_scope_spoofing_attribute(key: str, location: str) -> None:
-    if _normalize_scope_key(key) in _FORBIDDEN_SCOPE_KEYS:
+    if key.lower().replace("_", "").replace("-", "") in _FORBIDDEN_SCOPE_KEYS:
         raise MedallionError(
             f"Caller-supplied scope attribute at {location} is forbidden; "
             "workspace scoping is derived strictly from the verified transport identity.",
@@ -807,17 +807,9 @@ def _is_container(value: Any) -> bool:
     return isinstance(value, Mapping | list | tuple)
 
 
-def _normalize_scope_key(key: str) -> str:
-    return key.lower().replace("_", "").replace("-", "")
-
-
-def _normalize_sensitive_key(key: str) -> str:
-    snake = _CAMEL_BOUNDARY.sub(r"\1_\2", key)
-    return re.sub(r"[-\s]+", "_", snake).lower()
-
-
 def _is_sensitive_key(key: str) -> bool:
-    normalized = _normalize_sensitive_key(key)
+    snake = _CAMEL_BOUNDARY.sub(r"\1_\2", key)
+    normalized = re.sub(r"[-\s]+", "_", snake).lower()
     return any(marker in normalized for marker in _SENSITIVE_KEY_MARKERS)
 
 

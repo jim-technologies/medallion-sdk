@@ -470,7 +470,7 @@ class _RequestClient:
                     if not (
                         retry_safe
                         and attempt < attempts_allowed
-                        and _retryable_api_error(error)
+                        and error.is_retryable(idempotent=True)
                         and _can_wait(delay, deadline)
                     ):
                         set_response_span(span, exc.code, request_id)
@@ -552,7 +552,8 @@ def _api_error(
         for key, value in metadata.items()
     }
     details = tuple(_sanitize_detail(detail, secrets) for detail in raw_details)
-    message = _api_error_message(status, request_id)
+    suffix = f" Request ID: {request_id}." if request_id else ""
+    message = f"Medallion API request failed with HTTP {status}.{suffix}"
     sanitized_body = {
         key: value
         for key, value in {
@@ -582,15 +583,6 @@ def _json_body(raw: bytes) -> Mapping[str, Any]:
     except UnicodeDecodeError, json.JSONDecodeError:
         return {}
     return value if isinstance(value, Mapping) else {}
-
-
-def _api_error_message(status: int, request_id: str | None) -> str:
-    suffix = f" Request ID: {request_id}." if request_id else ""
-    return f"Medallion API request failed with HTTP {status}.{suffix}"
-
-
-def _retryable_api_error(error: MedallionAPIError) -> bool:
-    return error.is_retryable(idempotent=True)
 
 
 def _read_bounded_response(response: Any) -> bytes:

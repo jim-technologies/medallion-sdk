@@ -24,7 +24,12 @@ export class InvariantProtocolRuntime {
   }) {
     this.parsed = ParsedDescriptor.fromBytes(options.descriptor);
     this.serviceName = options.serviceName;
-    this.pathPrefix = normalizePathPrefix(options.pathPrefix);
+    this.pathPrefix =
+      options.pathPrefix === undefined ||
+      options.pathPrefix.trim() === "" ||
+      options.pathPrefix === "/"
+        ? ""
+        : `/${options.pathPrefix.replace(/^\/+|\/+$/g, "")}`;
     this.ignoreUnknownResponseFields =
       options.ignoreUnknownResponseFields ?? false;
 
@@ -77,10 +82,6 @@ export class InvariantProtocolRuntime {
     }
   }
 
-  normalizeInput(method: DescMethod, input: unknown): unknown {
-    return normalizeProtoJson(method.input, input);
-  }
-
   decodeOutput<TResponse>(
     method: DescMethod,
     output: unknown,
@@ -112,13 +113,6 @@ export class InvariantProtocolRuntime {
       );
     }
   }
-}
-
-function normalizePathPrefix(value: string | undefined): string {
-  if (value === undefined || value.trim() === "" || value === "/") {
-    return "";
-  }
-  return `/${value.replace(/^\/+|\/+$/g, "")}`;
 }
 
 function normalizeProtoJson(desc: DescMessage, value: unknown): unknown {
