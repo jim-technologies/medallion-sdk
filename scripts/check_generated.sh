@@ -37,7 +37,7 @@ buf build proto \
   --as-file-descriptor-set \
   -o "$tmp/generated/proto/ingest-v1.descriptor.binpb"
 
-for retired in proto/medallion/connect go/gen/medallion/connect python/src/medallion/connect src/connect-descriptor.ts; do
+for retired in proto/medallion/connect go/gen/medallion/connect python/src/medallion/connect src/connect-descriptor.ts typescript/src/connect-descriptor.ts; do
   if [[ -e "$retired" ]]; then
     echo "retired Connect API must not exist in active generated surfaces: $retired" >&2
     exit 1

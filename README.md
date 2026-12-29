@@ -56,14 +56,15 @@ Go 1.27.4, Rust 1.99.1, pnpm 12.9.0, and invariantprotocol v0.16.8 (commit
 npm install --allow-git=all 'git+https://github.com/jim-technologies/medallion-sdk.git#v0.3.1'
 ```
 
-pnpm 12's defaults refuse this Git install: the package builds `dist/` in a
-`prepare` script, and pnpm runs a Git dependency's build only when the
+pnpm 12's defaults refuse this Git install: the package builds `typescript/dist/`
+in a `prepare` script, and pnpm runs a Git dependency's build only when the
 consumer's `allowBuilds` lists that exact source
 (`ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`), and its Git-hosted invariantprotocol
 dependency trips `blockExoticSubdeps` (`ERR_PNPM_EXOTIC_SUBDEP`). Install with
 npm until the TypeScript package installs from Git prebuilt.
 
-Go, Python, and Rust installation commands are documented in
+Language-specific installation and reference guides live in
+[`typescript/README.md`](./typescript/README.md),
 [`go/README.md`](./go/README.md), [`python/README.md`](./python/README.md), and
 [`rust/README.md`](./rust/README.md).
 Pin a release tag or immutable commit rather than a branch.

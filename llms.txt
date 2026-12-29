@@ -1,0 +1,24 @@
+# Medallion SDK
+
+> Server-side TypeScript, Go, Python, and Rust SDKs for `medallion.ingest.v1` tables, ClickHouse SQL queries, CNCF CloudEvents v1.0 publishing, and Temporaless durable execution.
+
+## 1. Bounded Public Surface & 4-Language Layout (Git-Only, Lockstep `VERSION` / `vX.Y.Z`)
+- **Ingest v1** (`proto/medallion/ingest/v1/ingest.proto`, 7 unary ConnectRPC v1 JSON RPCs): `CreateTable`, `GetTable`, `ListTables`, `UpdateTable`, `AppendRows`, `RunQuery`, `GetQueryResults`. Not an ORM or query builder; SQL passes verbatim in ClickHouse dialect.
+- **TypeScript** (`typescript/`, root `package.json`, `@jimtech/medallion`, Node `>=26`): `MedallionClient` (`client.tables`, `client.ingest`), `CloudEventsPublisher`, `BigQueryCompatAdapter`, `TrackCompatAdapter`. Install from repo root with `npm install --allow-git=all 'git+https://github.com/jim-technologies/medallion-sdk.git#vX.Y.Z'`.
+- **Python** (`python/`, `medallion`, Python `>=3.14`): `MedallionClient` (`client.tables`, `client.ingest`, `client.workflows`), `CloudEventsPublisher`. Optional extras: `medallion[polars]` (`DataFrame`/Arrow IPC in and `to_polars()` out) and `medallion[workflows]` (Temporaless `ConnectStore`/`ConnectQueryStore` factory + `capabilities()`/`require_capabilities()`, no operator client).
+- **Go** (`go/`, `github.com/jim-technologies/medallion-sdk/go`): `medallion.NewClient` (`client.Ingest` + `ingestv1`), `WithIngestIdempotencyKey`, `NewCloudEventsPublisher`.
+- **Rust** (`rust/`, `medallion-sdk`): `MedallionClient::new` (`client.ingest()`), `client.cloudevents(...)` (`CloudEventsPublisher`, `CloudEvent`, `validate_cloudevent`).
+
+## 2. Workspace Identity, Transport & Security Invariants
+- **Server-side only**: never ship API keys or bearer tokens in browsers or mobile bundles (workflow credentials can delete runs).
+- **Immutable workspace**: every client binds one canonical `workspace_id` (`^ws_[0-9a-hjkmnp-tv-z]{26}$`) and exactly one credential (`Medallion-Api-Key` or `Authorization: Bearer <token>`). Workspace travels only in `Medallion-Workspace-Id` (never in ingest bodies); canonical and legacy `X-Medallion-*` headers are protected from override.
+- **Transport**: HTTPS origin only (loopback HTTP allowed for local dev) with no path, query, fragment, or credentials; HTTP redirects are refused; correlation reads `Request-Id` with `X-Request-Id` fallback; W3C Trace Context (`traceparent`/`tracestate`) propagates via optional OpenTelemetry without attaching credentials, rows, or SQL.
+
+## 3. Tables, Idempotency, Queries & CloudEvents v1.0
+- **Tables & appends**: column types `BOOL|INT64|FLOAT64|STRING|BYTES|TIMESTAMP|DATE|JSON`; additive-only `update` (send full desired schema + new nullable columns). Writes carry a batch idempotency key in both `Idempotency-Key` and `request_id` (safe exact replay; conflict -> `IDEMPOTENCY_MISMATCH`); 1–50,000 rows, <=16 MiB, JSON rows or Arrow IPC.
+- **Queries**: sync-first `RunQuery`, transparent `GetQueryResults` polling/pagination, `dryRun` schema validation, single-consumption result iterators.
+- **CloudEvents v1.0**: `CloudEventsPublisher` across all 4 languages validates `specversion="1.0"`, rejects scope-spoofing attributes fail closed, enforces client-side secret hygiene (`reject` default / `redact`), forwards W3C `traceparent`, and computes deterministic UUIDv5 batch idempotency keys.
+- **Errors & retries**: structured `google.rpc.ErrorInfo` (`proto/error-reasons.json`, domain `medallion.jimtech.io`); branch on code/domain/reason, never message text. Retries are off by default, capped at 5 attempts, and honor `Retry-After` and caller deadlines.
+
+## 4. Docs
+`README.md` | `typescript/README.md` | `go/README.md` | `python/README.md` | `rust/README.md` | `proto/README.md` | `docs/CONTRIBUTING.md` | `docs/SECURITY.md`

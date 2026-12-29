@@ -366,15 +366,16 @@ def expected_npm_files() -> set[str]:
         "README.md",
         "VERSION",
         "package.json",
-        "dist/THIRD_PARTY_LICENSES.txt",
-        "dist/index.cjs",
-        "dist/index.cjs.map",
-        "dist/index.js",
-        "dist/index.js.map",
+        "typescript/README.md",
+        "typescript/dist/THIRD_PARTY_LICENSES.txt",
+        "typescript/dist/index.cjs",
+        "typescript/dist/index.cjs.map",
+        "typescript/dist/index.js",
+        "typescript/dist/index.js.map",
     }
     for module in TYPESCRIPT_DIST_MODULES:
-        files.add(f"dist/{module}.d.ts")
-        files.add(f"dist/{module}.d.ts.map")
+        files.add(f"typescript/dist/{module}.d.ts")
+        files.add(f"typescript/dist/{module}.d.ts.map")
     return files
 
 
@@ -412,17 +413,17 @@ def check_npm() -> None:
             payload,
             f"npm Git package {relative}",
         )
-        if relative.startswith("dist/"):
+        if relative.startswith("typescript/dist/"):
             reject_forbidden_ingestion_symbols(
                 payload,
                 f"npm Git package {relative}",
             )
             reject_active_legacy_scope(payload, f"npm Git package {relative}")
-    protocol_declarations = (ROOT / "dist/ingest.d.ts").read_bytes()
+    protocol_declarations = (ROOT / "typescript/dist/ingest.d.ts").read_bytes()
     require_ingestion_symbols(
         protocol_declarations,
         TYPESCRIPT_INGESTION_METHODS,
-        "npm Git package dist/ingest.d.ts",
+        "npm Git package typescript/dist/ingest.d.ts",
     )
     require_exact_rpc_methods(
         protocol_declarations,

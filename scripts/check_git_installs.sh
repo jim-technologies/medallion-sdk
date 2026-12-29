@@ -184,8 +184,8 @@ import { readFile } from "node:fs/promises";
 import { MedallionClient } from "@jimtech/medallion";
 
 const entry = import.meta.resolve("@jimtech/medallion");
-const manifest = JSON.parse(await readFile(new URL("../package.json", entry)));
-const packagedVersion = (await readFile(new URL("../VERSION", entry), "utf8")).trim();
+const manifest = JSON.parse(await readFile(new URL("../../package.json", entry)));
+const packagedVersion = (await readFile(new URL("../../VERSION", entry), "utf8")).trim();
 if (manifest.version !== process.env.EXPECTED_VERSION) {
   throw new Error(`installed ${manifest.version}; expected ${process.env.EXPECTED_VERSION}`);
 }

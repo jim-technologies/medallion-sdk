@@ -129,8 +129,13 @@ test("missing package license material fails closed", () => {
 function withFixture(callback) {
   const root = mkdtempSync(join(tmpdir(), "medallion-license-test-"));
   try {
-    const metafilePath = join(root, "dist", "metafile-cjs.json");
-    const outputPath = join(root, "dist", "THIRD_PARTY_LICENSES.txt");
+    const metafilePath = join(root, "typescript", "dist", "metafile-cjs.json");
+    const outputPath = join(
+      root,
+      "typescript",
+      "dist",
+      "THIRD_PARTY_LICENSES.txt",
+    );
     callback({
       outputPath,
       options() {
@@ -162,7 +167,7 @@ function withFixture(callback) {
           JSON.stringify({
             inputs: metadataInputs,
             outputs: {
-              "dist/index.cjs": {
+              "typescript/dist/index.cjs": {
                 inputs: Object.fromEntries(
                   Object.entries(inputs).map(([input, bytesInOutput]) => [
                     input,

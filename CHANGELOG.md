@@ -12,6 +12,8 @@ the contract release check refused, so its entries are unreleased too.
 
 ### Added
 
+- Add `typescript/README.md` (matching `go/README.md`, `python/README.md`, and
+  `rust/README.md`) and a concise root `llms.txt` reference.
 - Add CNCF CloudEvents v1.0 publisher to the Rust SDK (`CloudEventsPublisher`,
   `CloudEvent`, `MedallionClient::cloudevents`, `validate_cloudevent`,
   `parse_cloudevent_json`, `to_cloudevent_json`, `stable_idempotency_key`, and
@@ -36,6 +38,12 @@ the contract release check refused, so its entries are unreleased too.
 
 ### Changed
 
+- Relocate the TypeScript SDK sources, tests, configs, and build outputs under
+  `typescript/` (`typescript/src/`, `typescript/tests/`,
+  `typescript/tsconfig*.json`, `typescript/tsup.config.ts`,
+  `typescript/vitest.config.ts`, `typescript/dist/`) for a uniform 4-language
+  layout (`go/`, `python/`, `rust/`, `typescript/`), keeping root `package.json`
+  as a backward-compatible Git-install entrypoint.
 - `make validate` starts with `scripts/check-dep-tools`, the dependency-tool
   check the Medallion repositories share byte for byte: pnpm, uv and Go
   modules are the only dependency managers, every lock is checked, pnpm and

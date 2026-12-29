@@ -264,8 +264,8 @@ class PrivateImplementationBoundaryTest(unittest.TestCase):
 
     def test_typescript_package_inventory_is_closed(self) -> None:
         files = expected_npm_files()
-        self.assertIn("dist/index.js", files)
-        self.assertIn("dist/protocol.d.ts", files)
+        self.assertIn("typescript/dist/index.js", files)
+        self.assertIn("typescript/dist/protocol.d.ts", files)
         self.assertNotIn("proto/external-ingestion-v1.json", files)
 
 

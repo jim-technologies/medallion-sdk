@@ -16,11 +16,11 @@ const METHODS = [
 describe("bounded ingest contract", () => {
   it("ships exactly seven unary ingest methods in source and descriptor", async () => {
     const source = await readFile(
-      new URL("../proto/medallion/ingest/v1/ingest.proto", import.meta.url),
+      new URL("../../proto/medallion/ingest/v1/ingest.proto", import.meta.url),
       "utf8",
     );
     const bytes = await readFile(
-      new URL("../proto/ingest-v1.descriptor.binpb", import.meta.url),
+      new URL("../../proto/ingest-v1.descriptor.binpb", import.meta.url),
     );
     const descriptor = ParsedDescriptor.fromBytes(bytes);
     expect([...descriptor.services.keys()]).toEqual([

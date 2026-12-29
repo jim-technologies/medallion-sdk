@@ -40,6 +40,7 @@ FIXTURE_FILES = (
     "rust/LICENSE",
     "rust/NOTICE",
     "rust/README.md",
+    "typescript/README.md",
     "scripts/check_versions.py",
     "scripts/release",
     "scripts/set_version.py",

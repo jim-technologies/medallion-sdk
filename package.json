@@ -24,37 +24,38 @@
   "engines": {
     "node": ">=26"
   },
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./typescript/dist/index.cjs",
+  "module": "./typescript/dist/index.js",
+  "types": "./typescript/dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "types": "./typescript/dist/index.d.ts",
+      "import": "./typescript/dist/index.js",
+      "require": "./typescript/dist/index.cjs"
     }
   },
   "files": [
-    "dist/*.cjs",
-    "dist/*.js",
-    "dist/*.map",
-    "dist/*.d.ts",
-    "dist/THIRD_PARTY_LICENSES.txt",
+    "typescript/README.md",
+    "typescript/dist/*.cjs",
+    "typescript/dist/*.js",
+    "typescript/dist/*.map",
+    "typescript/dist/*.d.ts",
+    "typescript/dist/THIRD_PARTY_LICENSES.txt",
     "LICENSE",
     "NOTICE",
     "README.md",
     "VERSION"
   ],
   "scripts": {
-    "build": "tsup && node scripts/generate_third_party_licenses.mjs --write && tsc -p tsconfig.build.json",
+    "build": "tsup --config typescript/tsup.config.ts && node scripts/generate_third_party_licenses.mjs --write && tsc -p typescript/tsconfig.build.json",
     "check:examples": "tsc --ignoreConfig --noEmit --target ES2024 --lib ES2024,DOM --module NodeNext --moduleResolution NodeNext --strict --skipLibCheck --types node examples/tables.ts",
-    "clean": "rm -rf dist coverage",
+    "clean": "rm -rf typescript/dist dist coverage",
     "format": "biome check --write .",
-    "lint": "tsc --noEmit && biome ci .",
+    "lint": "tsc -p typescript/tsconfig.json --noEmit && biome ci .",
     "prepare": "node --run build",
     "proto:descriptor": "node scripts/embed-ingest-descriptor.mjs",
-    "test": "vitest run && node --test scripts/test_third_party_licenses.mjs",
-    "test:deployed": "vitest run test/tables-live.test.ts"
+    "test": "vitest run --root typescript && node --test scripts/test_third_party_licenses.mjs",
+    "test:deployed": "vitest run --root typescript tests/tables-live.test.ts"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",

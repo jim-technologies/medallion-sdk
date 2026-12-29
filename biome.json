@@ -10,12 +10,13 @@
       "**",
       "!.flox",
       "!dist",
+      "!typescript/dist",
       "!coverage",
       "!go",
       "!proto",
       "!archive",
       "!python",
-      "!src/ingest-descriptor.ts",
+      "!typescript/src/ingest-descriptor.ts",
       "!**/*.md",
       "!**/*.yaml",
       "!**/*.yml"
@@ -42,7 +43,7 @@
   },
   "overrides": [
     {
-      "includes": ["test/**/*.ts"],
+      "includes": ["typescript/tests/**/*.ts"],
       "linter": {
         "rules": {
           "style": {

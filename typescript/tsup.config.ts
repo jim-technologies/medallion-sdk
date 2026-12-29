@@ -1,7 +1,9 @@
 import { defineConfig } from "tsup";
 
 const common = {
-  entry: ["src/index.ts"],
+  entry: ["typescript/src/index.ts"],
+  outDir: "typescript/dist",
+  tsconfig: "typescript/tsconfig.json",
   target: "es2024",
   sourcemap: true,
   splitting: false,

@@ -120,7 +120,7 @@ flox activate -- make validate
 flox activate -- make audit
 ```
 
-The TypeScript CommonJS build generates `dist/THIRD_PARTY_LICENSES.txt` from
+The TypeScript CommonJS build generates `typescript/dist/THIRD_PARTY_LICENSES.txt` from
 the exact package inputs in the esbuild metafile. The artifact check compares
 that file to a fresh inventory and rejects missing, extra, or stale bundled
 package entries. When JavaScript dependencies or bundling rules change, review

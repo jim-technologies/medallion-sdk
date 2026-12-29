@@ -39,7 +39,13 @@ POSTCSS_VERSION = "8.5.31"
 INSTALL_TAG = re.compile(
     r'(?:medallion-sdk(?:\.git)?(?:/go)?[#@]|medallion-sdk\.git",\s*tag\s*=\s*")(v[0-9]+\.[0-9]+\.[0-9]+)\b'
 )
-INSTALL_DOCS = ("README.md", "go/README.md", "python/README.md", "rust/README.md")
+INSTALL_DOCS = (
+    "README.md",
+    "go/README.md",
+    "python/README.md",
+    "rust/README.md",
+    "typescript/README.md",
+)
 
 
 def read_json(path: str) -> dict[str, Any]:
@@ -535,11 +541,12 @@ def main() -> int:
             errors.append(
                 f"README.md must document the lockstep release marker {marker}"
             )
-    for line_number, line in enumerate(readme.splitlines(), 1):
-        if line.strip().startswith("npm install") and "--allow-git=all" not in line:
-            errors.append(
-                f"README.md:{line_number} Git npm install must pass --allow-git=all"
-            )
+    for doc in ("README.md", "typescript/README.md"):
+        for line_number, line in enumerate((ROOT / doc).read_text().splitlines(), 1):
+            if line.strip().startswith("npm install") and "--allow-git=all" not in line:
+                errors.append(
+                    f"{doc}:{line_number} Git npm install must pass --allow-git=all"
+                )
     errors.extend(readme_install_tag_errors())
     if f"invariantprotocol v{INVARIANT_PROTOCOL_VERSION}" not in readme:
         errors.append(

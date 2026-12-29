@@ -15,7 +15,7 @@ REGISTRY_PATH = Path("proto/error-reasons.json")
 ERROR_INFO_DOMAIN = "medallion.jimtech.io"
 
 TARGETS = {
-    "ts": Path("src/error-policy.ts"),
+    "ts": Path("typescript/src/error-policy.ts"),
     "go": Path("go/error_policy_generated.go"),
     "py": Path("python/src/medallion/error_policy_generated.py"),
     "rs": Path("rust/src/error_policy_generated.rs"),

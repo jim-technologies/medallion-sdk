@@ -82,7 +82,7 @@ test-deployed: node_modules/.medallion-install-stamp ## Run opt-in deployed smok
 
 build-ts: node_modules/.medallion-install-stamp ## Build JS/TS declarations and import-smoke the ESM bundle
 	$(PNPM) build
-	node --input-type=module -e 'import("./dist/index.js").then((m) => { if (!m.MedallionClient) throw new Error("missing MedallionClient export"); })'
+	node --input-type=module -e 'import("./typescript/dist/index.js").then((m) => { if (!m.MedallionClient) throw new Error("missing MedallionClient export"); })'
 
 build-go: ## Compile Go packages
 	$(GO) build ./go/...

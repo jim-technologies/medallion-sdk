@@ -4,7 +4,7 @@ Contributor and standards guide for `medallion-sdk`.
 
 ## Scope and Public Surface
 
-`medallion-sdk` is the public, server-side customer SDK (TypeScript, Go, Python, and Rust) for `medallion.ingest.v1.MedallionIngestService`, CNCF CloudEvents v1.0 ingestion, and Temporaless durable-execution wiring.
+`medallion-sdk` is the public, server-side customer SDK (`go/`, `python/`, `rust/`, `typescript/`) for `medallion.ingest.v1.MedallionIngestService`, CNCF CloudEvents v1.0 ingestion, and Temporaless durable-execution wiring. The repository root keeps `package.json` as a thin shim pointing into `typescript/` so `npm install --allow-git=all 'git+https://github.com/jim-technologies/medallion-sdk.git#vX.Y.Z'` works from the root without extra paths.
 
 - **Server-side only.** Never embed API keys, bearer tokens, or workspace credentials in browser or mobile applications.
 - **Immutable workspace binding.** Every client is bound to one canonical workspace ID (`^ws_[0-9a-hjkmnp-tv-z]{26}$`) at construction. No ingest request body carries a workspace selector.

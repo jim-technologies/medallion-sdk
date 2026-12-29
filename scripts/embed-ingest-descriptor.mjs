@@ -16,7 +16,7 @@ let stale = false;
 const descriptors = [
   {
     descriptor: "proto/ingest-v1.descriptor.binpb",
-    output: "src/ingest-descriptor.ts",
+    output: "typescript/src/ingest-descriptor.ts",
     constant: "INGEST_DESCRIPTOR_BASE64",
     functionName: "ingestDescriptorBytes",
   },
