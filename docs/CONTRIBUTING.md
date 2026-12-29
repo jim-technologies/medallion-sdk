@@ -100,7 +100,7 @@ in-place edit of an existing one.
 
 The vendored ingest proto stays wire-identical to the released upstream
 contract, apart from the deviations documented in
-[`proto/README.md`](proto/README.md).
+[`proto/README.md`](../proto/README.md).
 
 ## Public Surface Review
 
@@ -142,14 +142,14 @@ To publish the one root `vX.Y.Z` release tag:
    Python, and TypeScript consumers.
 5. Run `flox activate -- make audit` to scan the locked Node, Go, Python, and
    Rust dependencies (`cargo deny`) and the source tree.
-7. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`;
+6. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`;
    an empty `## [Unreleased]` may stay above it. Delete any note saying the
    section is untagged, and merge successive bumps of the same dependency or
    toolchain into one entry naming the versions that ship.
-8. Confirm the tree contains no secrets or unrelated generated output, commit
+7. Confirm the tree contains no secrets or unrelated generated output, commit
    it, and push it.
-9. Run `flox activate -- make release`. It creates and pushes exactly one
+8. Run `flox activate -- make release`. It creates and pushes exactly one
    annotated root tag, `vX.Y.Z`, on that reviewed commit. Never create
    language-prefixed tags, and do not publish to npm, PyPI, crates.io, or
    another language registry.
-10. In the next commit, move the README install commands to `vX.Y.Z`.
+9. In the next commit, move the README install commands to `vX.Y.Z`.

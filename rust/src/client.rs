@@ -1,3 +1,4 @@
+use crate::cloudevents::{CloudEventsOptions, CloudEventsPublisher};
 use crate::errors::SdkError;
 use crate::ingest::IngestClient;
 use crate::request::RequestClient;
@@ -19,5 +20,12 @@ impl MedallionClient {
 
     pub fn ingest(&self) -> &IngestClient {
         &self.ingest
+    }
+
+    pub fn cloudevents(
+        &self,
+        options: CloudEventsOptions,
+    ) -> Result<CloudEventsPublisher, SdkError> {
+        CloudEventsPublisher::new(self.ingest.clone(), options)
     }
 }

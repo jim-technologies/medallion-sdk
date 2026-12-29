@@ -14,16 +14,24 @@ only, not crates.io.
 
 ## Surface
 
-`medallion-sdk` implements the seven canonical `medallion.ingest.v1.MedallionIngestService`
-RPCs over ConnectRPC v1 JSON:
+`medallion-sdk` matches the TypeScript, Python, and Go SDKs across both
+surfaces (see the [repository README](../README.md)):
 
-- `create_table`
-- `get_table`
-- `list_tables`
-- `update_table`
-- `append_rows`
-- `run_query`
-- `get_query_results`
+- The seven canonical `medallion.ingest.v1.MedallionIngestService` RPCs over
+  ConnectRPC v1 JSON (`client.ingest()`):
+  - `create_table`
+  - `get_table`
+  - `list_tables`
+  - `update_table`
+  - `append_rows`
+  - `run_query`
+  - `get_query_results`
+- CNCF CloudEvents v1.0 publishing (`CloudEventsPublisher` / `client.cloudevents(...)`,
+  `CloudEvent`, `validate_cloudevent`, `to_cloudevent_json`, `parse_cloudevent_json`,
+  `stable_idempotency_key`, `cloudevents_table_columns`) with fail-closed scope
+  isolation, client-side secret hygiene (`SecretHygieneMode::Reject` by default,
+  optional `SecretHygieneMode::Redact`), W3C Trace Context (`traceparent`)
+  validation/forwarding, and deterministic UUIDv5 batch idempotency keys.
 
 ## Quickstart
 
@@ -66,7 +74,50 @@ println!("table {:?} (request_id={})", created.data.table, created.request_id);
 # }
 ```
 
-See [`examples/tables.rs`](./examples/tables.rs) for the complete flow including
+## CNCF CloudEvents v1.0 Publishing
+
+```rust,no_run
+use medallion_sdk::{
+    AuthCredential, CallOptions, ClientConfig, CloudEvent, CloudEventsOptions,
+    CloudEventsPublishOptions, MedallionClient,
+};
+use serde_json::{Map, Value, json};
+
+# async fn publish_events() -> Result<(), Box<dyn std::error::Error>> {
+let client = MedallionClient::new(ClientConfig::new(
+    std::env::var("MEDALLION_BASE_URL")?,
+    AuthCredential::api_key(std::env::var("MEDALLION_API_KEY")?),
+    std::env::var("MEDALLION_WORKSPACE_ID")?,
+))?;
+
+let publisher = client.cloudevents(CloudEventsOptions::default())?;
+publisher
+    .ensure_cloudevents_table(None, CallOptions::default())
+    .await?;
+
+let mut data = Map::new();
+data.insert("invoice_id".to_string(), json!("inv_100"));
+data.insert("amount_cents".to_string(), Value::from(4200));
+
+let event = CloudEvent::new("urn:acme:erp", "com.acme.billing.invoice_paid.v1")
+    .with_id("evt_001")
+    .with_subject("invoices/inv_100")
+    .with_traceparent("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+    .with_data(data);
+
+let result = publisher
+    .publish(&[event], CloudEventsPublishOptions::default())
+    .await?;
+
+println!(
+    "accepted={} table={} key={}",
+    result.accepted_rows, result.table_id, result.idempotency_key
+);
+# Ok(())
+# }
+```
+
+See [`examples/tables.rs`](./examples/tables.rs) for the complete tables flow including
 additive schema evolution, idempotent batch appends, and query polling/pagination.
 
 ## Security & Transport Invariants

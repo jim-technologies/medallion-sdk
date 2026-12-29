@@ -48,8 +48,8 @@ Git tag. They are installed from Git only; this project is not published to
 npm, PyPI, or another language registry.
 
 Release tags use `vX.Y.Z` and must match `VERSION` for TypeScript, Go, Python,
-and Rust. Repository development is pinned to Go 1.27.4, Rust 1.99.1, pnpm 12.9.0, and
-invariantprotocol v0.16.8 (commit
+and Rust. Repository development is pinned to Node.js 26.13.1, Python 3.14.10,
+Go 1.27.4, Rust 1.99.1, pnpm 12.9.0, and invariantprotocol v0.16.8 (commit
 `79ead8726b4d79ee7c024b85441daf6f46851830`).
 
 ```bash
@@ -302,11 +302,39 @@ typed clients for the seven canonical `medallion.ingest.v1` RPCs.
 
 ## CNCF CloudEvents v1.0 publishing
 
-All three SDKs include a CNCF CloudEvents v1.0 publisher (`CloudEventsPublisher`
-in TypeScript and Python, `NewCloudEventsPublisher` in Go) that validates
-event attributes, propagates W3C Trace Context (`traceparent`), enforces
-secret hygiene before any network I/O, and lands batches idempotently into a
-declared Medallion table using canonical RFC 6648 transport headers.
+All four SDKs include a CNCF CloudEvents v1.0 publisher (`CloudEventsPublisher`
+in TypeScript, Python, and Rust; `NewCloudEventsPublisher` in Go) that
+validates event attributes, rejects scope-spoofing attributes fail closed,
+propagates W3C Trace Context (`traceparent`), enforces client-side secret
+hygiene before any network I/O, and lands batches idempotently into a declared
+Medallion table using canonical RFC 6648 transport headers and deterministic
+UUIDv5 batch idempotency keys.
+
+Rust quickstart ([`rust/README.md`](./rust/README.md)):
+
+```rust
+use medallion_sdk::{
+    AuthCredential, CallOptions, ClientConfig, CloudEvent, CloudEventsOptions,
+    CloudEventsPublishOptions, MedallionClient,
+};
+use serde_json::{Map, json};
+
+let client = MedallionClient::new(ClientConfig::new(
+    std::env::var("MEDALLION_BASE_URL")?,
+    AuthCredential::api_key(std::env::var("MEDALLION_API_KEY")?),
+    std::env::var("MEDALLION_WORKSPACE_ID")?,
+))?;
+let publisher = client.cloudevents(CloudEventsOptions::default())?;
+publisher.ensure_cloudevents_table(None, CallOptions::default()).await?;
+
+let mut data = Map::new();
+data.insert("invoice_id".to_string(), json!("inv_100"));
+let event = CloudEvent::new("urn:acme:erp", "com.acme.billing.invoice_paid.v1")
+    .with_id("evt_001")
+    .with_traceparent("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+    .with_data(data);
+publisher.publish(&[event], CloudEventsPublishOptions::default()).await?;
+```
 
 ## Structured errors and retries
 
@@ -359,15 +387,20 @@ never attached.
 
 ## Development
 
-Use Flox for generation and verification:
+Use Flox for generation, formatting, testing, and verification:
 
 ```bash
+flox activate -- make fmt
+flox activate -- make lint
+flox activate -- make test
+flox activate -- make build
 flox activate -- make generate
 flox activate -- make validate
 flox activate -- make git-install-check
 flox activate -- make audit
 ```
 
-The vendored contracts permit normal offline checks. The ingest contract
-tracks the released upstream contract, with three documented deviations
-recorded in [`proto/README.md`](./proto/README.md).
+See [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md) and [`AGENTS.md`](./AGENTS.md)
+for contributor and release guidelines. The vendored contracts permit normal
+offline checks. The ingest contract tracks the released upstream contract, with
+three documented deviations recorded in [`proto/README.md`](./proto/README.md).

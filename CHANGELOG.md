@@ -10,6 +10,16 @@ Nothing below has been tagged. `VERSION` 0.4.0 names the release that ships
 all of it: the `[0.4.0]` heading dated 2026-10-24 was preparation for a tag
 the contract release check refused, so its entries are unreleased too.
 
+### Added
+
+- Add CNCF CloudEvents v1.0 publisher to the Rust SDK (`CloudEventsPublisher`,
+  `CloudEvent`, `MedallionClient::cloudevents`, `validate_cloudevent`,
+  `parse_cloudevent_json`, `to_cloudevent_json`, `stable_idempotency_key`, and
+  `cloudevents_table_columns`), completing 4-language parity across TypeScript,
+  Python, Go, and Rust with fail-closed scope isolation, client-side secret
+  hygiene, W3C `traceparent` validation/forwarding, and deterministic UUIDv5
+  batch idempotency keys.
+
 ### Removed
 
 - Remove the working-tree credential scanner from validation and dependency audits.
@@ -20,7 +30,7 @@ the contract release check refused, so its entries are unreleased too.
   options, and the CDC/audit examples and tests. This SDK change does not
   disable those RPCs on the server, and `v0.3.1` keeps its clients. The seven
   ingest RPCs, tables, workspace authentication, retries and workflows are
-  unchanged. See [the migration note](docs/migration-0.4.md).
+  unchanged.
 - The `GOTOOLCHAIN=go1.27.2+auto` Flox variable, which downloaded that
   toolchain at run time on top of a Flox Go 1.26.4 bootstrap.
 

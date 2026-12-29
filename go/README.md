@@ -1,14 +1,14 @@
 # Medallion Go SDK
 
 Install the SDK directly from Git using the repository-wide release tag. Go,
-Python, and TypeScript use the same plain `vX.Y.Z` version:
+Python, TypeScript, and Rust use the same plain `vX.Y.Z` version:
 
 ```sh
 go get github.com/jim-technologies/medallion-sdk/go@v0.3.1
 ```
 
 That tag is created at the repository root; there are no language-specific Go,
-Python, or TypeScript tag namespaces. Pin a full Git commit SHA instead when a
+Python, TypeScript, or Rust tag namespaces. Pin a full Git commit SHA instead when a
 deployment requires commit-level immutability.
 
 The active Go surface is `medallion.ingest.v1`: seven generated table, append

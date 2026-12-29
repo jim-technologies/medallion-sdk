@@ -180,7 +180,9 @@ single-consumption; run the query again to re-read it. Result rows arrive as
 dicts keyed by output column name; an `INT64` column comes back as a number
 inside the IEEE-754 safe range and as a decimal string outside it.
 `client.ingest` exposes the same seven RPCs at the protobuf level
-(`ingest_pb2`).
+(`ingest_pb2`). For CNCF CloudEvents v1.0 event publishing with client-side
+secret hygiene, W3C `traceparent` validation, and deterministic batch
+idempotency keys, use `CloudEventsPublisher`.
 
 ## Delivery and retries
 
