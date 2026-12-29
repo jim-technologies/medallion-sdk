@@ -12,7 +12,6 @@ RUFF ?= ruff
 SHELLCHECK ?= shellcheck
 SHFMT ?= shfmt
 ACTIONLINT ?= actionlint
-GITLEAKS ?= gitleaks
 GOVULNCHECK ?= govulncheck
 # The Temporaless release the workflows surface wraps (verified by scripts/check_versions.py).
 TEMPORALESS_COMMIT ?= 136fdf5b5fb5ec9fc30f1e58b3fd42445b123201

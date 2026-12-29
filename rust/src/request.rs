@@ -141,12 +141,12 @@ impl RequestClient {
             };
 
             let status = response.status().as_u16();
-            let request_id = response
-                .headers()
-                .get("x-request-id")
-                .and_then(|v| v.to_str().ok())
-                .map(|v| sanitize_text(&redact_text(v, &redactions), 256))
-                .unwrap_or_default();
+            let request_id = first_non_blank_header(
+                response.headers(),
+                &["request-id", "x-request-id", "x-correlation-id"],
+            )
+            .map(|v| sanitize_text(&redact_text(v, &redactions), 256))
+            .unwrap_or_default();
             let retry_after = response
                 .headers()
                 .get("retry-after")
@@ -299,7 +299,7 @@ impl RequestClient {
             HeaderValue::from_static("1"),
         );
         headers.insert(
-            HeaderName::from_static("x-medallion-workspace-id"),
+            HeaderName::from_static("medallion-workspace-id"),
             HeaderValue::from_str(&self.workspace_id).map_err(|_| {
                 SdkError::client("MEDALLION_INVALID_WORKSPACE_ID", "invalid workspace ID")
             })?,
@@ -307,7 +307,7 @@ impl RequestClient {
         match &self.auth {
             AuthCredential::ApiKey(key) => {
                 headers.insert(
-                    HeaderName::from_static("x-medallion-api-key"),
+                    HeaderName::from_static("medallion-api-key"),
                     HeaderValue::from_str(key).map_err(|_| {
                         SdkError::client("MEDALLION_INVALID_OPTIONS", "invalid API key header")
                     })?,
@@ -368,6 +368,20 @@ impl RequestClient {
         }
         delay
     }
+}
+
+fn first_non_blank_header<'a>(headers: &'a HeaderMap, names: &[&str]) -> Option<&'a str> {
+    for name in names {
+        for value in headers.get_all(*name) {
+            if let Ok(raw) = value.to_str() {
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() {
+                    return Some(trimmed);
+                }
+            }
+        }
+    }
+    None
 }
 
 enum BodyReadError {

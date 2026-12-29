@@ -144,6 +144,8 @@ ACTIVE_LEGACY_SCOPE_MARKERS = (
 TYPESCRIPT_DIST_MODULES = frozenset(
     {
         "client",
+        "cloudevents",
+        "compat",
         "error-policy",
         "errors",
         "ids",
@@ -164,6 +166,8 @@ PYTHON_RUNTIME_FILES = frozenset(
     {
         "medallion/__init__.py",
         "medallion/client.py",
+        "medallion/cloudevents.py",
+        "medallion/compat.py",
         "medallion/error_policy_generated.py",
         "medallion/errors.py",
         "medallion/ids.py",

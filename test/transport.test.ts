@@ -32,8 +32,9 @@ describe("shared transport through the ingest RPCs", () => {
     const headers = init?.headers as Headers;
     expect(url).toBe(`https://api.example.com/${INGEST_SERVICE}/ListTables`);
     expect(headers.get("authorization")).toBe("Bearer end_user_jwt");
+    expect(headers.get("medallion-api-key")).toBeNull();
     expect(headers.get("x-medallion-api-key")).toBeNull();
-    expect(headers.get("x-medallion-workspace-id")).toBe(WORKSPACE_ID);
+    expect(headers.get("medallion-workspace-id")).toBe(WORKSPACE_ID);
     expect(headers.get("connect-timeout-ms")).toBe("12345");
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("workspaceId");
 
@@ -317,6 +318,7 @@ describe("shared transport through the ingest RPCs", () => {
       path: string;
       auth: string | null;
       apiKey: string | null;
+      legacyApiKey: string | null;
       workspace: string | null;
       protocol: string | null;
       timeoutMs: string | null;
@@ -329,8 +331,9 @@ describe("shared transport through the ingest RPCs", () => {
         seen.push({
           path: url.pathname,
           auth: headers.get("authorization"),
-          apiKey: headers.get("x-medallion-api-key"),
-          workspace: headers.get("x-medallion-workspace-id"),
+          apiKey: headers.get("medallion-api-key"),
+          legacyApiKey: headers.get("x-medallion-api-key"),
+          workspace: headers.get("medallion-workspace-id"),
           protocol: headers.get("connect-protocol-version"),
           timeoutMs: headers.get("connect-timeout-ms"),
           idempotencyKey: headers.get("idempotency-key"),
@@ -432,6 +435,7 @@ describe("shared transport through the ingest RPCs", () => {
       path: `/${INGEST_SERVICE}/CreateTable`,
       auth: "Bearer bearer-parity-jwt",
       apiKey: null,
+      legacyApiKey: null,
       workspace: WORKSPACE_ID,
       protocol: "1",
       timeoutMs: "5000",
@@ -441,6 +445,7 @@ describe("shared transport through the ingest RPCs", () => {
       path: `/${INGEST_SERVICE}/GetTable`,
       auth: "Bearer bearer-parity-jwt",
       apiKey: null,
+      legacyApiKey: null,
       workspace: WORKSPACE_ID,
       protocol: "1",
       idempotencyKey: null,

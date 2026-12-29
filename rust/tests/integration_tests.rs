@@ -398,17 +398,16 @@ async fn all_seven_ingest_rpcs_send_canonical_headers_and_payloads() {
     assert_eq!(
         reqs[0]
             .headers
-            .get("x-medallion-workspace-id")
+            .get("medallion-workspace-id")
             .map(String::as_str),
         Some(WORKSPACE_ID)
     );
     assert_eq!(
-        reqs[0]
-            .headers
-            .get("x-medallion-api-key")
-            .map(String::as_str),
+        reqs[0].headers.get("medallion-api-key").map(String::as_str),
         Some("test-api-key-value")
     );
+    assert!(!reqs[0].headers.contains_key("x-medallion-workspace-id"));
+    assert!(!reqs[0].headers.contains_key("x-medallion-api-key"));
     assert_eq!(
         reqs[0].headers.get("traceparent").map(String::as_str),
         Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
@@ -711,7 +710,15 @@ async fn connect_wire_parity_bearer_timeout_and_terminal_error_info() {
         reqs[0].headers.get("authorization").map(String::as_str),
         Some("Bearer bearer-jwt-value")
     );
+    assert!(!reqs[0].headers.contains_key("medallion-api-key"));
     assert!(!reqs[0].headers.contains_key("x-medallion-api-key"));
+    assert_eq!(
+        reqs[0]
+            .headers
+            .get("medallion-workspace-id")
+            .map(String::as_str),
+        Some(WORKSPACE_ID)
+    );
     assert_eq!(
         reqs[0].headers.get("idempotency-key").map(String::as_str),
         Some("create-key-1")
@@ -735,4 +742,64 @@ async fn connect_wire_parity_bearer_timeout_and_terminal_error_info() {
         reqs[3].headers.get("idempotency-key").map(String::as_str),
         Some("append-key-1")
     );
+}
+
+#[tokio::test]
+async fn response_request_id_prefers_first_nonblank_canonical_header() {
+    let replies = vec![
+        MockReply {
+            status: 200,
+            headers: vec![
+                ("request-id".into(), "req-canonical".into()),
+                ("x-request-id".into(), "req-legacy".into()),
+            ],
+            body: json!({"tables": []}).to_string(),
+        },
+        MockReply {
+            status: 200,
+            headers: vec![
+                ("request-id".into(), "   ".into()),
+                ("x-request-id".into(), "req-fallback".into()),
+                ("x-correlation-id".into(), "req-corr".into()),
+            ],
+            body: json!({"tables": []}).to_string(),
+        },
+        MockReply {
+            status: 200,
+            headers: vec![
+                ("request-id".into(), "".into()),
+                ("x-request-id".into(), "  ".into()),
+                ("x-correlation-id".into(), "req-corr".into()),
+            ],
+            body: json!({"tables": []}).to_string(),
+        },
+    ];
+    let (base_url, _captured) = spawn_mock_server(replies).await;
+    let client = MedallionClient::new(ClientConfig::new(
+        base_url,
+        AuthCredential::api_key("test-api-key"),
+        WORKSPACE_ID,
+    ))
+    .unwrap();
+
+    let r1 = client
+        .ingest()
+        .list_tables(ListTablesRequest::default(), CallOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(r1.request_id, "req-canonical");
+
+    let r2 = client
+        .ingest()
+        .list_tables(ListTablesRequest::default(), CallOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(r2.request_id, "req-fallback");
+
+    let r3 = client
+        .ingest()
+        .list_tables(ListTablesRequest::default(), CallOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(r3.request_id, "req-corr");
 }

@@ -21,7 +21,7 @@ from medallion import (
     TracingConfig,
     ingest_pb2,
 )
-from medallion.request import _RequestClient, _retry_delay
+from medallion.request import _request_id, _RequestClient, _retry_delay
 
 WORKSPACE_ID = "ws_01jz9q5g6rsf7r5ar4rah1b2c3"
 OTHER_WORKSPACE_ID = "ws_01jz9q5g6rsf7r5ar4rah1b2c4"
@@ -257,8 +257,8 @@ class TransportTests(unittest.TestCase):
         request = server.requests[0]
         self.assertEqual(request["path"], LIST_TABLES)
         headers = request["headers"]
-        self.assertEqual(headers.get("x-medallion-api-key"), "secret-api-key")
-        self.assertEqual(headers.get("x-medallion-workspace-id"), WORKSPACE_ID)
+        self.assertEqual(headers.get("medallion-api-key"), "secret-api-key")
+        self.assertEqual(headers.get("medallion-workspace-id"), WORKSPACE_ID)
         self.assertEqual(headers.get("connect-protocol-version"), "1")
         self.assertEqual(headers.get_content_type(), "application/json")
         self.assertTrue(headers.get("connect-timeout-ms").isdigit())
@@ -277,6 +277,7 @@ class TransportTests(unittest.TestCase):
             _list_tables(client)
         headers = server.requests[0]["headers"]
         self.assertEqual(headers.get("authorization"), "Bearer jwt-value")
+        self.assertIsNone(headers.get("medallion-api-key"))
         self.assertIsNone(headers.get("x-medallion-api-key"))
 
         for options in (
@@ -314,7 +315,7 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(raised.exception.connect_code, "permission_denied")
         self.assertEqual(len(server.requests), 2)
         self.assertEqual(
-            server.requests[1]["headers"].get("x-medallion-workspace-id"),
+            server.requests[1]["headers"].get("medallion-workspace-id"),
             OTHER_WORKSPACE_ID,
         )
 
@@ -323,7 +324,7 @@ class TransportTests(unittest.TestCase):
             (
                 "api-key",
                 {"api_key": "fixture-api-key"},
-                "x-medallion-api-key",
+                "medallion-api-key",
                 "fixture-api-key",
             ),
             (
@@ -452,7 +453,10 @@ class TransportTests(unittest.TestCase):
             "https://api.example.com",
             401,
             "Unauthorized",
-            {"x-request-id": "request-auth-read-failure"},
+            {
+                "Request-Id": "request-auth-read-failure",
+                "X-Request-Id": "request-legacy-ignored",
+            },
             error_body,
         )
         terminal_client = _RequestClient(
@@ -607,7 +611,7 @@ class TransportTests(unittest.TestCase):
             client = _client(server, tracing=True)
 
             def inject_protected(_config: Any, headers: dict[str, str]) -> None:
-                headers["X-Medallion-Workspace-Id"] = OTHER_WORKSPACE_ID
+                headers["Medallion-Workspace-Id"] = OTHER_WORKSPACE_ID
 
             with patch(
                 "medallion.request.inject_trace_context",
@@ -624,6 +628,8 @@ class TransportTests(unittest.TestCase):
                 {
                     "Authorization": "Bearer attacker",
                     "Host": "attacker.example",
+                    "Medallion-Workspace-Id": OTHER_WORKSPACE_ID,
+                    "Medallion-Api-Key": "attacker-key",
                     "X-Medallion-Workspace-Id": OTHER_WORKSPACE_ID,
                     "X-Medallion-API-Key": "attacker-key",
                     "X-Custom-Exfiltration": "forbidden",
@@ -641,8 +647,10 @@ class TransportTests(unittest.TestCase):
 
         headers = server.requests[0]["headers"]
         self.assertIsNone(headers.get("authorization"))
-        self.assertEqual(headers.get("x-medallion-api-key"), "secret-api-key")
-        self.assertEqual(headers.get("x-medallion-workspace-id"), WORKSPACE_ID)
+        self.assertEqual(headers.get("medallion-api-key"), "secret-api-key")
+        self.assertEqual(headers.get("medallion-workspace-id"), WORKSPACE_ID)
+        self.assertIsNone(headers.get("x-medallion-api-key"))
+        self.assertIsNone(headers.get("x-medallion-workspace-id"))
         self.assertNotEqual(headers.get("host"), "attacker.example")
         self.assertIsNone(headers.get("x-custom-exfiltration"))
         self.assertEqual(
@@ -699,6 +707,19 @@ class TransportTests(unittest.TestCase):
                         **{retired_option: "retired"},
                     )
 
+    def test_response_id_uses_first_nonblank_header_regardless_of_case(self) -> None:
+        cases = (
+            ({"Request-Id": "preferred", "x-request-id": "other"}, "preferred"),
+            ({"Request-Id": " ", "X-Request-Id": "legacy"}, "legacy"),
+            ({"X-Request-ID": "legacy", "x-correlation-id": "other"}, "legacy"),
+            ({"X-Request-Id": "", "X-Correlation-Id": "fallback"}, "fallback"),
+            ({"Request-Id": " ", "X-Request-Id": ""}, None),
+            (None, None),
+        )
+        for headers, expected in cases:
+            with self.subTest(headers=headers):
+                self.assertEqual(_request_id(headers), expected)
+
     def test_append_retry_reuses_exact_batch_and_idempotency_key(self) -> None:
         details = [
             {"type": "google.rpc.ErrorInfo", "value": _error_info("BACKPRESSURE")}
@@ -726,6 +747,10 @@ class TransportTests(unittest.TestCase):
         first, second = server.requests
         self.assertEqual(first["path"], APPEND_ROWS)
         self.assertEqual(first["raw"], second["raw"])
+        # ScriptedServer returns a response ID on each attempt.
+        for request in (first, second):
+            self.assertNotIn("request-id", request["headers"])
+            self.assertNotIn("x-request-id", request["headers"])
         self.assertEqual(first["headers"].get("idempotency-key"), "outbox:batch:7")
         self.assertEqual(second["headers"].get("idempotency-key"), "outbox:batch:7")
         self.assertEqual(second["body"]["requestId"], "outbox:batch:7")
@@ -993,6 +1018,7 @@ class TransportTests(unittest.TestCase):
             server.requests[0]["headers"].get("authorization"),
             "Bearer bearer-parity-jwt",
         )
+        self.assertIsNone(server.requests[0]["headers"].get("medallion-api-key"))
         self.assertIsNone(server.requests[0]["headers"].get("x-medallion-api-key"))
         self.assertEqual(
             server.requests[0]["headers"].get("idempotency-key"), "parity-create-1"

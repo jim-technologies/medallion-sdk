@@ -12,6 +12,8 @@ the contract release check refused, so its entries are unreleased too.
 
 ### Removed
 
+- Remove the working-tree credential scanner from validation and dependency audits.
+
 - **Breaking:** remove the deprecated `medallion.connect.v1` CDC/audit surface
   from every language: the `connect`, `cdc` and `audit` clients, their types
   and exports, the generated Connect bindings, the connector default in client

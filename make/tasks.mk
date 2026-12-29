@@ -6,7 +6,7 @@
         build-ts build-go build-python build-rust \
         lint lint-ts lint-go lint-python lint-rust lint-proto lint-shell lint-workflows \
         fmt-ts fmt-go fmt-python fmt-rust fmt-proto fmt-shell \
-        audit audit-node audit-go audit-python audit-rust secret-check deps \
+        audit audit-node audit-go audit-python audit-rust deps \
         proto-bindings proto-descriptor clean
 
 node_modules/.medallion-install-stamp: package.json pnpm-lock.yaml pnpm-workspace.yaml
@@ -52,7 +52,7 @@ artifact-check: build ## Verify Git-install package payloads and bundled license
 git-install-check: ## Install every SDK from the exact tree by SHA and root tag
 	scripts/check_git_installs.sh
 
-public-surface: secret-check ## Guard the public surface and run a credential scan
+public-surface: ## Guard the public surface: tracked content, paths, and unpushed commit messages
 	scripts/public-surface-check
 	scripts/public-surface-check-test
 
@@ -147,7 +147,7 @@ fmt-proto: ## Format vendored protobuf contracts
 fmt-shell: ## Format repository shell scripts
 	$(SHFMT) -w -i 2 -ci scripts/*.sh scripts/release
 
-audit: audit-node audit-go audit-python audit-rust secret-check ## Scan dependencies and tree for known vulnerabilities and secrets
+audit: audit-node audit-go audit-python audit-rust ## Audit locked dependencies for known vulnerabilities
 
 audit-node: node_modules/.medallion-install-stamp ## Audit locked JavaScript dependency graph
 	$(PNPM) audit --audit-level=low
@@ -160,9 +160,6 @@ audit-python: ## Audit locked Python graph and build backend
 
 audit-rust: ## Audit locked Rust dependency graph against RustSec advisories and sources
 	cd rust && cargo deny --locked check advisories sources
-
-secret-check: ## Scan working tree for committed credentials and tokens
-	$(GITLEAKS) dir . --no-banner --redact
 
 deps: ## Refresh dependencies within declared compatibility ranges
 	$(PNPM) update

@@ -81,7 +81,7 @@ describe("tables.append", () => {
     expect(url).toBe(`https://api.example.com/${INGEST_SERVICE}/AppendRows`);
     const headers = init?.headers as Headers;
     expect(headers.get("idempotency-key")).toMatch(UUID_TEXT);
-    expect(headers.get("x-medallion-api-key")).toBe("scoped_api_key");
+    expect(headers.get("medallion-api-key")).toBe("scoped_api_key");
     const body = requestBody(init);
     expect(body.table).toBe("tables/events");
     // The contract deduplicates on request_id, so the batch key is stamped

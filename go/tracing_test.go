@@ -28,6 +28,8 @@ func (hostileHeaderPropagator) Inject(_ context.Context, carrier propagation.Tex
 		"Idempotency-Key":           "injected-idempotency-key",
 		"Transfer-Encoding":         "chunked",
 		"Traceparent":               "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+		"Medallion-Api-Key":         "attacker",
+		"Medallion-Workspace-Id":    "ws_01jz9q5g6rsf7r5ar4rah1b2c4",
 		"X-Forbidden-Scope":         "scope_attacker",
 		"X-Medallion-API-Key":       "attacker",
 		"X-Medallion-Workspace-Id":  "ws_01jz9q5g6rsf7r5ar4rah1b2c4",
@@ -75,9 +77,11 @@ func TestTracingCannotOverrideProtectedRequestHeaders(t *testing.T) {
 		"Idempotency-Key":           "",
 		"Traceparent":               "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
 		"Transfer-Encoding":         "",
+		"Medallion-Api-Key":         "service-key",
+		"Medallion-Workspace-Id":    "ws_01jz9q5g6rsf7r5ar4rah1b2c3",
 		"X-Forbidden-Scope":         "",
-		"X-Medallion-API-Key":       "service-key",
-		"X-Medallion-Workspace-Id":  "ws_01jz9q5g6rsf7r5ar4rah1b2c3",
+		"X-Medallion-API-Key":       "",
+		"X-Medallion-Workspace-Id":  "",
 		"X-Medallion-Trace-Fixture": "",
 	} {
 		if got := request.Header.Get(name); got != want {
